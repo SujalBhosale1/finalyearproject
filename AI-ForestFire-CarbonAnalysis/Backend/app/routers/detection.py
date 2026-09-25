@@ -1,0 +1,320 @@
+import os
+import shutil
+from typing import List, Optional
+from datetime import datetime, timezone
+from bson import ObjectId
+from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Query
+import importlib
+
+from database.connection import get_database
+from database.models import FireDetection, DetectionItem, BoundingBox
+from alerts.notifier import AlertNotifier
+
+# Dynamically import modules
+predict_module = importlib.import_module("ai-model.inference.predict")
+ForestFireDetector = predict_module.ForestFireDetector
+
+gradcam_module = importlib.import_module("ai-model.inference.gradcam")
+generate_gradcam_overlay = gradcam_module.generate_gradcam_overlay
+
+fusion_module = importlib.import_module("Backend.app.services.fusion_engine")
+execute_multimodal_fusion = fusion_module.execute_multimodal_fusion
+
+carbon_calc_module = importlib.import_module("Carbon-module.carbon_calculator")
+calculate_co2_emissions = carbon_calc_module.calculate_co2_emissions
+estimate_burned_area_from_bbox = carbon_calc_module.estimate_burned_area_from_bbox
+
+router = APIRouter(prefix="/api/v1/detections", tags=["Fire & Smoke Detection"])
+detect_router = APIRouter(prefix="/api/v1", tags=["Fire & Smoke Detection"])
+
+# Shared Detector instance
+detector = ForestFireDetector()
+
+UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "uploads")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+
+def fix_mongo_id(doc: dict) -> dict:
+    if not doc:
+        return doc
+    if "_id" in doc:
+        doc["id"] = str(doc["_id"])
+        del doc["_id"]
+    for key, value in list(doc.items()):
+        if isinstance(value, datetime):
+            doc[key] = value.isoformat()
+        elif isinstance(value, dict):
+            doc[key] = fix_mongo_id(value)
+    return doc
+
+
+@router.post("/upload", response_model=dict)
+@detect_router.post("/detect", response_model=dict)
+async def process_image_upload(
+    file: UploadFile = File(...),
+    latitude: Optional[float] = Form(11.6664),
+    longitude: Optional[float] = Form(76.6291),
+    forest_type: Optional[str] = Form("tropical_dry_forest"),
+    temperature_c: Optional[float] = Form(34.2),
+    humidity_percent: Optional[float] = Form(22.0),
+    wind_speed_kmh: Optional[float] = Form(26.5),
+    sensor_anomaly: Optional[bool] = Form(False)
+):
+    """
+    Full 5-Stage Pipeline execution:
+    1. Optical visual ingestion
+    2. YOLOv8 detection + Grad-CAM interpretability saliency heatmap
+    3. Multimodal sensor fusion (cross-source verification)
+    4. Biome-aware Carbon footprint estimation (Equation 1)
+    5. Severity-tiered alerting & agency logging
+    """
+    if not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="File uploaded must be an image (JPEG/PNG).")
+
+    # 1. Save uploaded file to disk
+    timestamp_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    safe_filename = f"{timestamp_str}_{file.filename.replace(' ', '_')}"
+    file_path = os.path.join(UPLOAD_DIR, safe_filename)
+
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+
+    # 2. Execute YOLO inference
+    raw_detections = detector.run_inference(file_path)
+
+    formatted_detections: List[DetectionItem] = []
+    max_box_width = 0.0
+    max_box_height = 0.0
+    has_fire = False
+    has_smoke = False
+    max_confidence = 0.0
+
+    for det in raw_detections:
+        cls_name = det.get("class_name", "unknown")
+        conf = det.get("confidence", 0.0)
+        box = det.get("box", {})
+
+        if cls_name == "fire":
+            has_fire = True
+        elif cls_name == "smoke":
+            has_smoke = True
+
+        if conf > max_confidence:
+            max_confidence = conf
+
+        # Normalized box dimensions
+        norm_w = (box.get("x_max", 0) - box.get("x_min", 0)) / 640.0
+        norm_h = (box.get("y_max", 0) - box.get("y_min", 0)) / 640.0
+        if norm_w > max_box_width:
+            max_box_width = norm_w
+        if norm_h > max_box_height:
+            max_box_height = norm_h
+
+        formatted_detections.append(
+            DetectionItem(
+                class_name=cls_name,
+                confidence=conf,
+                box=BoundingBox(**box)
+            )
+        )
+
+    # 3. Generate Grad-CAM Saliency Overlay & Annotated Image (Section 6.2)
+    annotated_path, gradcam_path = generate_gradcam_overlay(
+        image_path=file_path,
+        detections=raw_detections,
+        output_dir=UPLOAD_DIR,
+        output_filename=safe_filename
+    )
+
+    annotated_url = f"/uploads/annotated_{safe_filename}" if annotated_path else f"/uploads/{safe_filename}"
+    gradcam_url = f"/uploads/gradcam_{safe_filename}" if gradcam_path else f"/uploads/{safe_filename}"
+
+    # 4. Multimodal Sensor Fusion & Decision Logic (Section 6.3 & 6.4)
+    weather_info = {
+        "temperature_c": float(temperature_c or 34.2),
+        "humidity_percent": float(humidity_percent or 22.0),
+        "wind_speed_kmh": float(wind_speed_kmh or 26.5),
+        "condition": "Dry & High Wind"
+    }
+
+    fusion_result = execute_multimodal_fusion(
+        has_fire=has_fire,
+        has_smoke=has_smoke,
+        max_confidence=max_confidence,
+        detections=raw_detections,
+        weather_info=weather_info,
+        sensor_anomaly=bool(sensor_anomaly)
+    )
+
+    # 5. Carbon Footprint Estimation (Equation 1)
+    carbon_summary = None
+    alert_summary = None
+    severity = "Low"
+
+    # Burn area estimation (FOV 250m x 250m standard drone scan if uncalibrated)
+    effective_w = max(max_box_width, 0.18) if (has_fire or has_smoke) else 0.05
+    effective_h = max(max_box_height, 0.18) if (has_fire or has_smoke) else 0.05
+    burned_area_ha = estimate_burned_area_from_bbox(
+        image_width_m=250.0,
+        image_height_m=250.0,
+        bbox_normalized_width=effective_w,
+        bbox_normalized_height=effective_h
+    )
+
+    if has_fire or has_smoke:
+        carbon_calc = calculate_co2_emissions(
+            burned_area_ha=burned_area_ha,
+            forest_type=forest_type or "tropical_dry_forest"
+        )
+        carbon_summary = carbon_calc
+        severity = carbon_calc["severity"]
+
+        # 6. Severity-Tiered Alerting (Section 6.4 & 6.6)
+        alert_msg = (
+            f"[{severity.upper()}] Hotspot verified at Lat: {latitude:.4f}, Lon: {longitude:.4f}. "
+            f"Burned Area: {carbon_calc['burned_area_ha']} ha | CO2 Release: {carbon_calc['co2_emissions_tonnes']} t. "
+            f"Equivalent to {carbon_calc['equivalencies']['passenger_cars_driven_one_year']} passenger cars/yr. "
+            f"Action: {carbon_calc['recommended_action']}"
+        )
+
+        channels = await AlertNotifier.send_system_alert(
+            detection_id=safe_filename,
+            severity=severity,
+            message=alert_msg
+        )
+
+        alert_summary = {
+            "severity": severity,
+            "channels": channels,
+            "message": alert_msg,
+            "recommended_action": carbon_calc["recommended_action"]
+        }
+
+    # 7. Record Persistence (Resilient to Mongo offline state)
+    db = get_database()
+    detection_id_str = str(ObjectId())
+
+    detection_record = {
+        "image_url": f"/uploads/{safe_filename}",
+        "annotated_image_url": annotated_url,
+        "gradcam_image_url": gradcam_url,
+        "detections": [d.model_dump() for d in formatted_detections],
+        "timestamp": datetime.now(timezone.utc),
+        "location": {"latitude": latitude, "longitude": longitude},
+        "forest_type": forest_type,
+        "weather_info": weather_info,
+        "multimodal_fusion": fusion_result,
+        "status": "active" if (has_fire or has_smoke) else "cleared"
+    }
+
+    if db is not None:
+        try:
+            result = await db["detections"].insert_one(detection_record)
+            detection_id_str = str(result.inserted_id)
+
+            if carbon_summary:
+                carbon_record = {
+                    "detection_id": detection_id_str,
+                    "burned_area_hectares": carbon_summary["burned_area_ha"],
+                    "biomass_density": carbon_summary["biomass_density_t_ha"],
+                    "combustion_factor": carbon_summary["combustion_factor"],
+                    "carbon_fraction": carbon_summary["carbon_fraction_cf"],
+                    "co2_emissions_tonnes": carbon_summary["co2_emissions_tonnes"],
+                    "severity": severity,
+                    "equivalencies": carbon_summary["equivalencies"],
+                    "timestamp": datetime.now(timezone.utc)
+                }
+                await db["carbon_estimations"].insert_one(carbon_record)
+
+            if alert_summary:
+                alert_record = {
+                    "detection_id": detection_id_str,
+                    "severity": severity,
+                    "channels_sent": alert_summary["channels"],
+                    "message": alert_summary["message"],
+                    "timestamp": datetime.now(timezone.utc),
+                    "resolved": False
+                }
+                await db["alerts"].insert_one(alert_record)
+        except Exception:
+            pass
+
+    return {
+        "status": "success",
+        "detection_id": detection_id_str,
+        "filename": safe_filename,
+        "image_url": f"/uploads/{safe_filename}",
+        "annotated_image_url": annotated_url,
+        "gradcam_image_url": gradcam_url,
+        "detection_count": len(formatted_detections),
+        "has_fire": has_fire,
+        "has_smoke": has_smoke,
+        "max_confidence": round(max_confidence, 4),
+        "detections": [d.model_dump() for d in formatted_detections],
+        "multimodal_fusion": fusion_result,
+        "carbon_footprint": carbon_summary,
+        "alert": alert_summary
+    }
+
+
+@router.get("", response_model=List[dict])
+async def list_detections(
+    limit: int = Query(20, ge=1, le=100),
+    skip: int = Query(0, ge=0),
+    status: Optional[str] = Query(None)
+):
+    """
+    Retrieves recent fire and smoke detection records.
+    """
+    db = get_database()
+    if db is None:
+        return []
+
+    try:
+        query = {}
+        if status:
+            query["status"] = status
+
+        cursor = db["detections"].find(query).sort("timestamp", -1).skip(skip).limit(limit)
+        detections = []
+        async for doc in cursor:
+            detections.append(fix_mongo_id(doc))
+        return detections
+    except Exception:
+        return []
+
+
+@router.get("/{detection_id}", response_model=dict)
+async def get_detection_by_id(detection_id: str):
+    """
+    Fetches a specific fire detection record along with its carbon estimation and alerts.
+    """
+    db = get_database()
+    if db is None:
+        raise HTTPException(status_code=503, detail="Database connection unavailable.")
+
+    try:
+        obj_id = ObjectId(detection_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid detection ID format.")
+
+    detection = await db["detections"].find_one({"_id": obj_id})
+    if not detection:
+        raise HTTPException(status_code=404, detail="Detection record not found.")
+
+    detection = fix_mongo_id(detection)
+
+    carbon = await db["carbon_estimations"].find_one({"detection_id": detection_id})
+    if carbon:
+        carbon = fix_mongo_id(carbon)
+
+    alerts_cursor = db["alerts"].find({"detection_id": detection_id})
+    alerts = []
+    async for alt in alerts_cursor:
+        alerts.append(fix_mongo_id(alt))
+
+    return {
+        "detection": detection,
+        "carbon_estimation": carbon,
+        "alerts": alerts
+    }

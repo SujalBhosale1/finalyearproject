@@ -1,0 +1,17 @@
+# ForestGuard-AI Dataset Configuration File
+# Compatible with Ultralytics YOLOv11
+
+# Root dataset directory path (relative to execution directory or absolute)
+path: ../dataset  # Dataset root dir
+
+# Sub-directories for dataset splits (relative to 'path')
+train: images/train  # 80% of dataset
+val: images/val      # 10% of dataset
+test: images/test    # 10% of dataset
+
+# Number of classes
+nc: 1
+
+# Class names mapping
+names:
+  0: Fire

@@ -1,0 +1,21 @@
+# Core Deep Learning and Computer Vision Dependencies
+ultralytics>=8.3.0
+torch>=2.1.0
+torchvision>=0.16.0
+opencv-python>=4.8.0
+numpy>=1.24.0
+pillow>=10.0.0
+pyyaml>=6.0.1
+tqdm>=4.66.0
+matplotlib>=3.7.0
+pandas>=2.0.0
+
+# Model Export Support
+onnx>=1.15.0
+onnxscript>=0.1.0
+onnxruntime>=1.16.0
+
+# Optional Web Backend Support (FastAPI Integration)
+fastapi>=0.104.0
+uvicorn>=0.24.0
+pydantic>=2.4.0

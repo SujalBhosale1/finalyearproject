@@ -1,0 +1,7 @@
+path: 'P:/Main Project/Finalyr_project/ML_Models/forest fire.v10-v3-advanced-augmentation.yolov11'
+train: train/images
+val: valid/images
+test: test/images
+
+nc: 5
+names: ['Heavy smoke', 'Large fire', 'Low smoke', 'Medium fire', 'Small fire']

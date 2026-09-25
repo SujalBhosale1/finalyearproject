@@ -1,0 +1,64 @@
+# Python Byte-compiled / cache files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Virtual Environments
+.venv/
+**/.venv/
+venv/
+**/venv/
+env/
+**/env/
+ENV/
+
+# Node.js / Frontend dependencies & builds
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+dist-ssr/
+*.local
+frontend/vite.config.ts.timestamp-*
+
+# Large Dataset Raw Dumps & Model Weights (>100MB exceeds GitHub push limits)
+*.h5
+ML_Models/Flame/Xception_saved_weights.h5
+ML_Models/Flame/Test/
+ML_Models/Flame/Training/
+
+# Embedded Git Backups
+.git_subfolder_backup/
+**/.git_subfolder_backup/
+.git_old/
+
+# Environment Variables & Secrets
+.env
+.env.*
+!.env.example
+
+# Temporary Uploads & Runtime Artifacts
+uploads/*
+!uploads/.gitkeep
+Backend/uploads/*
+!Backend/uploads/.gitkeep
+AI-ForestFire-CarbonAnalysis/uploads/*
+!AI-ForestFire-CarbonAnalysis/uploads/.gitkeep
+AI-ForestFire-CarbonAnalysis/Backend/uploads/*
+!AI-ForestFire-CarbonAnalysis/Backend/uploads/.gitkeep
+
+# Operating System & IDE files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
