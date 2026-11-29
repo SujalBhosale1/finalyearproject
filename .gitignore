@@ -34,6 +34,12 @@ ML_Models/Flame/Xception_saved_weights.h5
 ML_Models/Flame/Test/
 ML_Models/Flame/Training/
 
+# Ultralytics & Model training caches/runs
+runs/
+**/runs/
+*.cache
+yolo26n.pt
+
 # Embedded Git Backups
 .git_subfolder_backup/
 **/.git_subfolder_backup/

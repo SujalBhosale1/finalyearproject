@@ -6,6 +6,7 @@ from bson import ObjectId
 from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Query
 import importlib
 
+from Backend.app.config import settings
 from database.connection import get_database
 from database.models import FireDetection, DetectionItem, BoundingBox
 from alerts.notifier import AlertNotifier
@@ -30,7 +31,7 @@ detect_router = APIRouter(prefix="/api/v1", tags=["Fire & Smoke Detection"])
 # Shared Detector instance
 detector = ForestFireDetector()
 
-UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "uploads")
+UPLOAD_DIR = settings.UPLOAD_DIR
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 

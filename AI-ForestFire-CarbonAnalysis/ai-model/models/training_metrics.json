@@ -1,0 +1,21 @@
+{
+  "device": "NVIDIA GeForce RTX 4050 Laptop GPU",
+  "epochs": 15,
+  "batch_size": 16,
+  "imgsz": 640,
+  "val_mAP50": 0.419,
+  "val_mAP50_95": 0.2106,
+  "val_precision": 0.4883,
+  "val_recall": 0.4296,
+  "test_mAP50": 0.3971,
+  "test_mAP50_95": 0.2001,
+  "test_precision": 0.4851,
+  "test_recall": 0.4276,
+  "classes": [
+    "Heavy smoke",
+    "Large fire",
+    "Low smoke",
+    "Medium fire",
+    "Small fire"
+  ]
+}

@@ -227,6 +227,9 @@ dist-ssr/
 *.pt
 runs/
 ai-model/models/*.pt
+!ai-model/models/yolov8n_fire.pt
+!ai-model/models/fire_classifier.pt
+!ai-model/models/yolov8n.pt
 ai-model/training/runs/
 ai-model/datasets/fire/
 ai-model/datasets/smoke/

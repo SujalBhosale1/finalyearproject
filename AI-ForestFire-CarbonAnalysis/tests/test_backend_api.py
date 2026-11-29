@@ -188,3 +188,29 @@ def test_feedback_retraining_loop_endpoints():
     assert q_data["status"] == "success"
     assert q_data["pipeline_status"] == "READY"
 
+
+
+def test_live_nasa_satellite_hotspots_endpoint():
+    response = client.get("/api/v1/satellite/live-hotspots?limit=5")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] in ["success", "warning"]
+    assert "hotspots" in data
+    assert isinstance(data["hotspots"], list)
+    if data["hotspots"]:
+        first = data["hotspots"][0]
+        assert "latitude" in first
+        assert "longitude" in first
+        assert "co2_emissions_tonnes" in first
+        assert "fire_radiative_power_mw" in first
+
+
+def test_live_ground_weather_openmeteo_endpoint():
+    response = client.get("/api/v1/satellite/live-weather?latitude=11.6664&longitude=76.6291")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "success"
+    assert "telemetry" in data
+    assert "temperature_c" in data["telemetry"]
+    assert "fire_risk_index" in data
+    assert data["fire_risk_index"] >= 0

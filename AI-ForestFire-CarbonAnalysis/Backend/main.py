@@ -13,6 +13,7 @@ from Backend.app.routers.alerts import router as alerts_router
 from Backend.app.routers.analytics import router as analytics_router
 from Backend.app.routers.reports import router as reports_router
 from Backend.app.routers.feedback import router as feedback_router
+from Backend.app.routers.satellite import router as satellite_router
 
 
 @asynccontextmanager
@@ -41,7 +42,7 @@ app.add_middleware(
 )
 
 # Ensure uploads folder exists and serve as static files route
-UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "..", "uploads")
+UPLOAD_DIR = settings.UPLOAD_DIR
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
@@ -53,6 +54,7 @@ app.include_router(alerts_router)
 app.include_router(analytics_router)
 app.include_router(reports_router)
 app.include_router(feedback_router)
+app.include_router(satellite_router)
 
 
 @app.get("/")

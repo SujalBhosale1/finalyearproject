@@ -88,7 +88,7 @@ export const LiveMonitoringPage: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2">
-              <Badge variant="danger" dot>3 Hotspots Active</Badge>
+              <Badge variant="danger" dot>NASA VIIRS / MODIS Live Feed Active</Badge>
             </div>
           </div>
 
