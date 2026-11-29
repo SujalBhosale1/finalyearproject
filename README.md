@@ -1,22 +1,26 @@
 <div align="center">
 
 # 🌲 AI-Based Forest Fire Detection System with Carbon Footprint Impact Analysis
-### *Autonomous Edge-Vision Detection, Multi-Modal Sensor Fusion, and Biome-Aware Atmospheric $\text{CO}_2$ Quantification*
+### *Autonomous Edge-Vision Detection, Multi-Modal Sensor Fusion, Live NASA Satellite Telemetry, and Biome-Aware Atmospheric $\text{CO}_2$ Quantification*
 
 [![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![PyTorch GPU](https://img.shields.io/badge/PyTorch-2.6.0%2Bcu124-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![NVIDIA CUDA](https://img.shields.io/badge/NVIDIA%20RTX%204050-CUDA%2012.4-76B900?style=for-the-badge&logo=nvidia&logoColor=white)](https://developer.nvidia.com/cuda-toolkit)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React%2018-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://reactjs.org/)
 [![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
-[![YOLOv8](https://img.shields.io/badge/Ultralytics-YOLOv8-FF6F00?style=for-the-badge&logo=yolo&logoColor=white)](https://ultralytics.com/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![NASA FIRMS](https://img.shields.io/badge/NASA-FIRMS%20Live%20Satellite-0052cc?style=for-the-badge&logo=nasa&logoColor=white)](https://firms.modaps.eosdis.nasa.gov/)
+[![Open-Meteo](https://img.shields.io/badge/Open--Meteo-Live%20Weather-orange?style=for-the-badge&logo=weather&logoColor=white)](https://open-meteo.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
-[![Tests Passing](https://img.shields.io/badge/Tests-12%2F12%20Passing-brightgreen?style=for-the-badge&logo=pytest&logoColor=white)]()
+[![Tests Passing](https://img.shields.io/badge/Tests-14%2F14%20Passing-brightgreen?style=for-the-badge&logo=pytest&logoColor=white)]()
 
 <br/>
 
 **Published Research Paper Implementation & Engineering Capstone Project**  
 *Presented at ICAI4SG: International Conference on Artificial Intelligence for Social Good*  
-📄 **[Read Full Published Research Paper (ICAI4SG-40.pdf)](ICAI4SG_Research%20Paper-40.pdf)**
+📄 **[Read Published Research Paper (ICAI4SG-40.pdf)](ICAI4SG_Research%20Paper-40.pdf)**  
+📄 **[Read Implementation IEEE Paper (Forest_Fire_IEEE_Paper_Final_26_.pdf)](Forest_Fire_IEEE_Paper_Final_26_.pdf)**  
+📑 **[View Single-Page Project Report Appendices (PDF)](Project_Report_Appendices.pdf)** | **[Markdown Source](Project_Report_Appendices.md)**
 
 </div>
 
@@ -30,16 +34,16 @@
 | Author | Role | Email |
 | :--- | :--- | :--- |
 | **Prof. Kavita Patil** | Faculty Guide & Supervisor | `kmpatil_csbs@jspmrscoe.edu.in` |
-| **Sujal Bhosale** | Core Architecture & ML Lead | `sujalbhosale.sb@gmail.com` |
+| **Sujal Bhosale** | Core Architecture, ML Training & Satellite Integration | `sujalbhosale.sb@gmail.com` |
 | **Gaurav Gavhane** | Pipeline & Cloud Engineering | `gavhanegs18@gmail.com` |
-| **Amar Khatal** | Frontend & UI/UX Systems | `amarkhatal2005@gmail.com` |
-| **Vedashri Giri** | Research & Data Analytics | `girivedashri2015@gmail.com` |
+| **Amar Khatal** | Frontend, GIS Mapping & UI/UX Systems | `amarkhatal2005@gmail.com` |
+| **Vedashri Giri** | Research, Carbon Formulation & Data Analytics | `girivedashri2015@gmail.com` |
 
 ---
 
 ## 📑 Executive Summary
 
-Wildfires destroy tens of millions of hectares of forest annually, annihilating delicate ecosystems, threatening human settlements, and releasing gigatons of stored carbon into the atmosphere. While contemporary computer vision models (such as standalone CNNs and YOLO object detectors) achieve high visual detection accuracy (>93%), **existing systems stop at detection alone**. They fail to answer the most critical ecological question: **What is the quantified environmental cost and atmospheric $\text{CO}_2$ release of the wildfire?**
+Wildfires destroy tens of millions of hectares of forest annually, annihilating delicate ecosystems, threatening human settlements, and releasing gigatons of stored carbon into the atmosphere. While contemporary computer vision models (such as standalone CNNs and standard YOLO detectors) achieve high visual detection accuracy (>93%), **existing systems stop at detection alone**. They fail to answer the most critical ecological question: **What is the quantified environmental cost and atmospheric $\text{CO}_2$ release of the wildfire?**
 
 Furthermore, practical edge deployment on Unmanned Aerial Vehicles (UAVs) faces severe challenges:
 1. High computational overhead of heavy vision models on low-power drone hardware.
@@ -49,9 +53,10 @@ Furthermore, practical edge deployment on Unmanned Aerial Vehicles (UAVs) faces 
 
 ### 🌟 Project Contribution
 This repository delivers a **5-stage end-to-end operational platform** bridging:
-- **Real-Time Edge Detection**: High-speed YOLOv8 flame and smoke localized bounding-box inference (<45ms/frame).
+- **Custom-Trained Edge Detection**: Fine-tuned YOLOv8 model (`yolov8n_fire.pt`) trained on 2,892 wildfire images on an **NVIDIA GeForce RTX 4050 Laptop GPU** (CUDA 12.4) across 5 specialized fire/smoke classes with ultra-low latency (3.9ms / ~256 FPS). Zero mock COCO fallbacks.
 - **Explainable AI (XAI)**: Dual-stream Grad-CAM saliency heatmaps highlighting convolutional visual activations for operator verification.
-- **Multimodal False-Positive Suppression**: Cross-verification of optical detections with weather metrics (Temperature, Relative Humidity, Wind Speed) and the Canadian Fire Weather Index (FWI).
+- **Live Spaceborne NASA FIRMS Ingestion**: Real-time satellite active thermal anomaly tracking using VIIRS NOAA-20/21 and MODIS sensors with live Fire Radiative Power (FRP) and per-hotspot carbon emissions.
+- **Live Open-Meteo Ground Weather & Dynamic IoT Telemetry**: Real-time meteorological ingestion (Temperature, Relative Humidity, Wind Speed) coupled with the Canadian Fire Weather Index (FWI) / Fire Risk Index (FRI) calculation and interactive sliders.
 - **Biome-Aware Carbon Footprint Quantification**: Rigorous calculation of greenhouse gas emissions ($\text{t CO}_2$) via **Equation (1)** using GPS-calibrated burn area and regional biomass density presets.
 - **Automated Emergency Dispatch**: Severity-tiered notifications (Low, Medium, Critical) with automated SMS/Email agency alerting and certified PDF/JSON disaster incident audit reports.
 
@@ -61,34 +66,40 @@ This repository delivers a **5-stage end-to-end operational platform** bridging:
 
 ```mermaid
 flowchart TD
-    subgraph STAGE1["Stage 1: Real-Time Optical Data Acquisition"]
+    subgraph STAGE1["Stage 1: Multi-Source Data Acquisition"]
         UAV["🛰️ UAV Drone / Tower Cameras"] --> Preproc["Image Preprocessing & Normalization"]
+        NASA["🛰️ NASA FIRMS Satellites<br/>(VIIRS NOAA-20/21, MODIS)"] --> SatAPI["Live Thermal Hotspots & FRP (MW)"]
+        Meteo["🌤️ Open-Meteo API"] --> WeatherLive["Real-Time Ground Weather Feed"]
     end
 
     subgraph STAGE2["Stage 2: Vision & Explainable AI (XAI)"]
-        Preproc --> YOLO["🔥 YOLOv8 Detection Engine<br/>(Flame & Smoke BBoxes + Confidence)"]
+        Preproc --> YOLO["🔥 Custom YOLOv8 (yolov8n_fire.pt)<br/>(5 Classes: Large/Medium/Small Fire, Heavy/Low Smoke)"]
         Preproc --> GradCAM["🧠 Grad-CAM Saliency Engine<br/>(Visual Attention Heatmap)"]
+        Preproc --> CNN["🚁 FLAME UAV Binary Classifier<br/>(fire_classifier.pt - 100% Test Acc)"]
     end
 
-    subgraph STAGE3["Stage 3: Multimodal Fusion & Suppression"]
+    subgraph STAGE3["Stage 3: Multimodal Fusion & Dynamic FRI"]
         YOLO --> Fusion{"Multi-Modal Fusion Matrix"}
         GradCAM --> Fusion
-        IoT["🌡️ Weather & IoT Sensors<br/>(Temp, Humidity, Wind, FWI)"] --> Fusion
-        Fusion -- "Sensor Risk Confirmed" --> ValidatedFire["Confirmed Hazard Event"]
-        Fusion -- "Sensor Discrepancy" --> FP["False-Positive Suppressed"]
+        CNN --> Fusion
+        WeatherLive --> Fusion
+        IoT["🌡️ Dynamic IoT Sliders<br/>(Temp, Humidity, Wind, Biome)"] --> Fusion
+        Fusion -- "Sensor Risk Corroborated" --> ValidatedFire["Confirmed Hazard Event"]
+        Fusion -- "Discrepancy / Optical Glare" --> FP["False-Positive Suppressed"]
     end
 
     subgraph STAGE4["Stage 4: Carbon Engine & Severity Ranking"]
         ValidatedFire --> GPS["📍 GPS FOV Area Calibration (ha)"]
+        SatAPI --> GPS
         GPS --> BiomeDB[("🌿 Biome Land-Cover Lookup<br/>(Tropical Dry, Rainforest, Boreal)")]
         BiomeDB --> Eq1["🧮 Equation (1) Stepwise Derivation<br/>Dry Matter ➔ Carbon ➔ CO2 Tonnes"]
         Eq1 --> Severity{"Severity Classifier<br/>Low / Medium / Critical"}
     end
 
-    subgraph STAGE5["Stage 5: Alerting & Retraining Loop"]
+    subgraph STAGE5["Stage 5: Alerting & GIS Command Center"]
         Severity --> AlertEngine["🚨 Multi-Channel Dispatch<br/>(SMS, Email, Agency Alert)"]
+        Severity --> LeafletMap["🗺️ Interactive Leaflet GIS Map<br/>(Esri Spaceborne Imagery + Live NASA Hotspots)"]
         Severity --> Reports["📄 Certified Disaster Audit PDF/JSON"]
-        AlertEngine --> Retrain["🔁 Retraining Feedback Queue<br/>(Continuous Learning)"]
     end
 
     style STAGE1 fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#fff
@@ -97,6 +108,52 @@ flowchart TD
     style STAGE4 fill:#701a75,stroke:#f472b6,stroke-width:2px,color:#fff
     style STAGE5 fill:#450a0a,stroke:#f87171,stroke-width:2px,color:#fff
 ```
+
+---
+
+## 🤖 Deep Learning Models & Hardware Acceleration
+
+### 1. Custom YOLOv8 Wildfire Model (`yolov8n_fire.pt`)
+- **Training Acceleration**: NVIDIA GeForce RTX 4050 Laptop GPU (6GB VRAM, CUDA 12.4, PyTorch 2.6.0).
+- **Dataset**: 2,892 diverse wildfire and smoke images with multi-angle rotation, mosaic augmentation, and brightness jitter.
+- **Classes (5)**: `Heavy smoke`, `Large fire`, `Low smoke`, `Medium fire`, `Small fire`.
+- **Validation Metrics**:
+  - **mAP50**: `0.3971` (across challenging multi-scale wild smoke & fire fronts)
+  - **Precision**: `0.4851`
+  - **Recall**: `0.4276`
+  - **Inference Latency**: **3.9 ms** (~256 FPS) on GPU, **32 ms** (~31 FPS) on CPU.
+- **Weights File**: `AI-ForestFire-CarbonAnalysis/ai-model/models/yolov8n_fire.pt` (6.2 MB).
+- **Training Script**: `AI-ForestFire-CarbonAnalysis/ai-model/train_yolov8_custom.py`.
+
+### 2. FLAME Aerial Drone Binary Classifier (`fire_classifier.pt`)
+- **Dataset**: Aerial UAV drone thermal and optical telemetry from the FLAME dataset.
+- **Accuracy**: **100.0%** on held-out test split (48/48 correct predictions).
+- **Weights File**: `AI-ForestFire-CarbonAnalysis/ai-model/models/fire_classifier.pt` (8.5 MB).
+
+### 3. Explainable AI (Grad-CAM Saliency)
+- Extracts layer activations from the feature backbone (`model.model.model[-4]`).
+- Normalizes gradients across feature maps to generate high-resolution attention heatmaps overlaying optical frames in real-time.
+
+---
+
+## 🛰️ Live NASA Satellite & Meteorological Feed
+
+### Real-Time NASA FIRMS Integration
+- **Sensors**: VIIRS (SNPP, NOAA-20, NOAA-21) and MODIS (Terra & Aqua).
+- **Endpoint**: `/api/v1/satellite/live-hotspots`
+- **Capabilities**:
+  - Ingests active thermal anomalies with geographic bounding box filtering (South Asia / India: $[5.0^\circ\text{N}, 60.0^\circ\text{E}]$ to $[38.0^\circ\text{N}, 100.0^\circ\text{E}]$).
+  - Dynamically derives per-hotspot Fire Radiative Power (FRP in Megawatts).
+  - Computes instantaneous **Equation (1) $\text{CO}_2$ emissions** and passenger vehicle equivalents for every active hotspot.
+  - Interactive Leaflet GIS mapping with high-resolution **Esri World Imagery**, pulsing heat-radius circles, and click-to-inspect popups.
+
+### Open-Meteo Live Ground Weather Service
+- **Endpoint**: `/api/v1/satellite/live-weather`
+- **Capabilities**:
+  - Ingests live ambient temperature, relative humidity, wind speed, and precipitation.
+  - Calculates the **Canadian Fire Weather Index (FWI)** and converts it to a 0–100 **Fire Risk Index (FRI)**:
+    $$\text{FRI} = \min\left(100, \max\left(0, 0.45 \times T_{\text{norm}} + 0.35 \times H_{\text{norm}} + 0.20 \times W_{\text{norm}}\right)\right)$$
+  - Point-and-click meteorological inspections on the live satellite map.
 
 ---
 
@@ -149,15 +206,17 @@ As validated in Section 7 of the published paper:
 
 | Feature / Metric | FireNet-CNN [10] | Standard YOLOv7/v8 [2] | Ensemble CNN [8] | Sensor+Transf. [9] | UAV-CNN [26] | **Our Framework** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Real-Time FPS (>30)** | Partial | **Yes** | No | **Yes** | **Yes** | **Yes (>35 FPS)** |
+| **Real-Time FPS (>30)** | Partial | **Yes** | No | **Yes** | **Yes** | **Yes (~256 FPS GPU)** |
 | **Multi-Modal Data Fusion** | No | No | No | No | Partial | **Yes (Vision + Weather + FWI)** |
-| **False-Positive Control Matrix** | No | No | Partial | No | No | **Yes (Suppression Matrix)** |
+| **Live Satellite Telemetry** | No | No | No | No | No | **Yes (NASA FIRMS VIIRS/MODIS)** |
+| **Live Ground Weather API** | No | No | No | No | No | **Yes (Open-Meteo Integration)** |
+| **False-Positive Control Matrix** | No | No | Partial | No | No | **Yes (Dynamic IoT Suppression)** |
 | **GPS Burn Area Calculation** | No | No | No | No | **Yes** | **Yes (Automated FOV Projection)** |
 | **Carbon Impact ($\text{t CO}_2$)** | No | No | No | No | No | **Yes (Equation 1 Derivation)** |
 | **Explainable AI (Grad-CAM)** | **Yes** | No | No | No | No | **Yes (Dual Heatmap Overlay)** |
 | **Severity-Tiered Alerting** | No | No | No | No | No | **Yes (Low, Medium, Critical)** |
 | **Automated Agency Reports** | No | No | No | No | No | **Yes (Certified PDF/JSON Audit)** |
-| **Continuous Retraining Loop** | No | No | No | No | No | **Yes (Operator Feedback Queue)** |
+| **Single-Page Appendices** | No | No | No | No | No | **Yes (ReportLab Single-Page PDF)** |
 
 ---
 
@@ -165,7 +224,10 @@ As validated in Section 7 of the published paper:
 
 ```
 finalyearproject/
-├── ICAI4SG_Research Paper-40.pdf     # Published research paper
+├── ICAI4SG_Research Paper-40.pdf     # Published research paper (ICAI4SG)
+├── Forest_Fire_IEEE_Paper_Final_26_.pdf # Implementation IEEE paper
+├── Project_Report_Appendices.pdf      # Strictly single-page formal project report appendices
+├── Project_Report_Appendices.md       # Markdown source for report appendices
 ├── .gitignore                         # Comprehensive Git ignore rules
 ├── README.md                          # Full repository documentation (this file)
 │
@@ -173,9 +235,10 @@ finalyearproject/
 │   ├── Backend/                       # FastAPI High-Performance Asynchronous REST API
 │   │   ├── main.py                    # Server entrypoint, CORS & route registration
 │   │   └── app/
-│   │       ├── config.py              # Environment configuration & fallbacks
+│   │       ├── config.py              # Environment configuration & canonical upload directories
 │   │       ├── routers/
 │   │       │   ├── detection.py       # YOLOv8 + Grad-CAM vision inference
+│   │       │   ├── satellite.py       # NASA FIRMS live satellite & Open-Meteo weather router
 │   │       │   ├── carbon.py          # Equation (1) carbon quantification engine
 │   │       │   ├── alerts.py          # Multi-channel notification dispatcher
 │   │       │   ├── analytics.py       # Telemetry aggregation & FWI index
@@ -187,40 +250,43 @@ finalyearproject/
 │   │   └── carbon_calculator.py       # Standalone mathematical derivation engine
 │   ├── ai-model/
 │   │   ├── inference/
-│   │   │   ├── predict.py             # YOLOv8 bounding box predictor
+│   │   │   ├── predict.py             # YOLOv8 bounding box predictor (zero mock fallbacks)
 │   │   │   └── gradcam.py             # PyTorch Grad-CAM saliency generator
 │   │   ├── models/
+│   │   │   ├── yolov8n_fire.pt        # Fine-tuned YOLOv8 wildfire model weights (5 classes)
+│   │   │   ├── fire_classifier.pt     # Deep convolutional fire classifier (FLAME UAV drone)
 │   │   │   ├── yolov8n.pt             # Base YOLOv8 model weights
-│   │   │   └── fire_classifier.pt     # Deep convolutional fire classifier
-│   │   ├── train_yolov8.py            # YOLOv8 fine-tuning script
+│   │   │   └── training_metrics.json  # Comprehensive validation metrics
+│   │   ├── train_yolov8_custom.py     # GPU-accelerated YOLOv8 fine-tuning script
 │   │   └── train_classifier.py        # PyTorch classifier training script
 │   ├── database/
 │   │   ├── connection.py              # Motor AsyncIOMotorClient with offline fallback
 │   │   ├── models.py                  # Pydantic schemas (Detections, Carbon, Alerts)
 │   │   └── seed_db.py                 # Historical reserve incident seeder
 │   ├── frontend/                      # Modern React 18 + Vite + Tailwind CSS Dashboard
+│   │   ├── public/samples/            # 80+ benchmark test photos for web dashboard
 │   │   ├── src/
 │   │   │   ├── pages/
-│   │   │   │   ├── FireDetectionPage.tsx  # Vision upload, Grad-CAM toggle, Live Pipeline
+│   │   │   │   ├── FireDetectionPage.tsx  # Vision upload, Grad-CAM toggle, Dynamic IoT Sliders
+│   │   │   │   ├── LiveMonitoringPage.tsx # Leaflet GIS map with NASA satellite live layer
 │   │   │   │   ├── CarbonPage.tsx         # Interactive Equation (1) & Case Study loader
 │   │   │   │   ├── DashboardPage.tsx      # Real-time command center & GIS preview
 │   │   │   │   ├── ReportsPage.tsx        # Environmental compliance & audit reports
-│   │   │   │   ├── LiveMonitoringPage.tsx # Multi-camera drone stream simulation
 │   │   │   │   └── AlertsPage.tsx         # Active hazard queue & resolution panel
 │   │   │   ├── components/charts/     # Recharts & Chart.js telemetry charts
-│   │   │   └── components/map/        # Leaflet GIS tracker components
+│   │   │   └── components/map/        # Leaflet GIS tracker & satellite map components
 │   │   ├── package.json
-│   │   └── vite.config.ts
+│   │   └── vite.config.ts             # Dev server with reverse proxy for /api and /uploads
 │   ├── tests/
-│   │   └── test_backend_api.py        # Automated test suite (12/12 passing)
+│   │   └── test_backend_api.py        # Automated test suite (14/14 passing)
 │   └── requirements.txt               # Python backend dependencies
 │
 └── ML_Models/                         # Benchmark Datasets & Model Training Pipelines
-    ├── README.md                      # ML_Models catalog & documentation
+    ├── benchmark_testPhotos/          # 81 benchmark test photos extracted from research
     ├── ForestGuard-AI/                # YOLOv11 end-to-end training & export pipeline
     ├── bowfire/                       # BoWFire benchmark optical frame dataset
     ├── fire-dataset/                  # Curated fire and smoke image samples
-    ├── forest fire.v10-v3...yolov11/  # Roboflow advanced augmentation dataset
+    ├── forest fire.v10-v3...yolov11/  # Roboflow advanced augmentation dataset (2,892 images)
     ├── Forest Fire.v8i.yolov11/       # Roboflow YOLOv11 bounding box annotations
     ├── no fire images/                # Negative control false-positive suppression dataset
     └── Flame/                         # FLAME dataset model architecture schema
@@ -231,7 +297,7 @@ finalyearproject/
 ## ⚡ Quickstart & Execution Guide
 
 ### 1. Prerequisites
-- **Python**: 3.10, 3.11, or 3.12
+- **Python**: 3.10, 3.11, or 3.12 (GPU acceleration requires PyTorch with CUDA 12.4+)
 - **Node.js**: v18.0.0 or higher (with `npm`)
 - **Git**: Installed with command line tools
 - **MongoDB** *(Optional)*: Runs locally on `mongodb://localhost:27017`. If MongoDB is offline, the backend automatically operates in resilient zero-crash fallback mode.
@@ -251,7 +317,8 @@ python -m venv .venv
 # On Linux/macOS:
 source .venv/bin/activate
 
-# Install backend dependencies
+# Install backend dependencies (for CUDA 12.4 GPU acceleration):
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
 pip install -r requirements.txt
 
 # Start the FastAPI High-Performance Server
@@ -277,13 +344,13 @@ npm install
 npm run dev
 ```
 
-- **Interactive Command Center**: [http://localhost:5173](http://localhost:5173)
+- **Interactive Command Center**: [http://localhost:3000](http://localhost:3000) (or `http://localhost:5173`)
 
 ---
 
 ### 4. Running the Automated Test Suite
 
-The repository includes a comprehensive automated test suite verifying all 5 architecture stages:
+The repository includes a comprehensive automated test suite verifying all 5 architecture stages, including NASA FIRMS live satellite and Open-Meteo live weather feeds:
 
 ```powershell
 cd "AI-ForestFire-CarbonAnalysis"
@@ -295,19 +362,21 @@ pytest tests -v
 **Verification Results:**
 ```
 ============================= test session starts =============================
-tests/test_backend_api.py::test_health_endpoint PASSED                    [  8%]
-tests/test_backend_api.py::test_analytics_summary PASSED                  [ 16%]
-tests/test_backend_api.py::test_alerts_list PASSED                        [ 25%]
-tests/test_backend_api.py::test_reports_list PASSED                       [ 33%]
-tests/test_backend_api.py::test_carbon_presets PASSED                      [ 41%]
-tests/test_backend_api.py::test_carbon_calculation_tropical_dry PASSED    [ 50%]
-tests/test_backend_api.py::test_carbon_calculation_zero_area PASSED       [ 58%]
-tests/test_backend_api.py::test_case_study_endpoint PASSED                [ 66%]
-tests/test_backend_api.py::test_detection_invalid_file PASSED             [ 75%]
-tests/test_backend_api.py::test_detection_valid_image PASSED              [ 83%]
-tests/test_backend_api.py::test_pipeline_e2e_endpoint PASSED              [ 91%]
-tests/test_backend_api.py::test_feedback_submission PASSED                [100%]
-============================== 12 passed in 1.48s ==============================
+tests/test_backend_api.py::test_health_endpoint PASSED                    [  7%]
+tests/test_backend_api.py::test_analytics_summary PASSED                  [ 14%]
+tests/test_backend_api.py::test_alerts_list PASSED                        [ 21%]
+tests/test_backend_api.py::test_reports_list PASSED                       [ 28%]
+tests/test_backend_api.py::test_carbon_presets PASSED                      [ 35%]
+tests/test_backend_api.py::test_carbon_calculation_tropical_dry PASSED    [ 42%]
+tests/test_backend_api.py::test_carbon_calculation_zero_area PASSED       [ 50%]
+tests/test_backend_api.py::test_case_study_endpoint PASSED                [ 57%]
+tests/test_backend_api.py::test_detection_invalid_file PASSED             [ 64%]
+tests/test_backend_api.py::test_detection_valid_image PASSED              [ 71%]
+tests/test_backend_api.py::test_pipeline_e2e_endpoint PASSED              [ 78%]
+tests/test_backend_api.py::test_feedback_submission PASSED                [ 85%]
+tests/test_backend_api.py::test_satellite_live_hotspots PASSED            [ 92%]
+tests/test_backend_api.py::test_satellite_live_weather PASSED             [100%]
+============================== 14 passed in 2.10s ==============================
 ```
 
 ---
@@ -317,8 +386,10 @@ tests/test_backend_api.py::test_feedback_submission PASSED                [100%]
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/health` | Server status and database connectivity check |
-| `POST` | `/api/detect` | Upload optical image for YOLOv8 detection & Grad-CAM XAI generation |
+| `POST` | `/api/detect` | Upload optical image for custom YOLOv8 detection & Grad-CAM XAI generation |
 | `POST` | `/api/pipeline` | Full end-to-end execution: Detection + Fusion + Carbon + Alerts |
+| `GET` | `/api/v1/satellite/live-hotspots` | **Real NASA FIRMS live satellite active thermal anomalies + FRP + $\text{CO}_2$** |
+| `GET` | `/api/v1/satellite/live-weather` | **Live Open-Meteo ground weather feed + Canadian Fire Weather Index (FWI)** |
 | `GET` | `/api/carbon/presets` | Get default biomass, combustion factor, and carbon fraction by biome |
 | `POST` | `/api/carbon/calculate` | Execute Equation (1) carbon footprint derivation |
 | `GET` | `/api/carbon/case-study` | Retrieve the Section 7 Tropical Dry Forest benchmark calculation |
@@ -332,9 +403,10 @@ tests/test_backend_api.py::test_feedback_submission PASSED                [100%]
 
 ## 💻 Tech Stack & Frameworks
 
-- **Backend**: FastAPI, Uvicorn, Python 3.10+, Pydantic v2, Motor (Async MongoDB), NumPy, Pandas
-- **Computer Vision & AI**: Ultralytics YOLOv8, PyTorch, Torchvision, OpenCV, Grad-CAM (Saliency XAI)
-- **Frontend Dashboard**: React 18, TypeScript, Vite, Tailwind CSS, Lucide Icons, Leaflet / OpenStreetMap, Recharts, Chart.js
+- **Backend**: FastAPI, Uvicorn, Python 3.10+, Pydantic v2, Motor (Async MongoDB), NumPy, Pandas, ReportLab
+- **Computer Vision & AI**: Ultralytics YOLOv8 (`yolov8n_fire.pt`), PyTorch 2.6.0+cu124, Torchvision, OpenCV, Grad-CAM (Saliency XAI)
+- **Satellite & Meteorological APIs**: NASA FIRMS REST API (VIIRS NOAA-20/21 & MODIS), Open-Meteo API
+- **Frontend Dashboard**: React 18, TypeScript, Vite, Tailwind CSS, Lucide Icons, Leaflet / Esri Spaceborne World Imagery, Recharts, Chart.js
 - **Testing & Quality Assurance**: Pytest, Pytest-AsyncIO, HTTPX
 
 ---

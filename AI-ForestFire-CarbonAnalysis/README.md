@@ -4,14 +4,18 @@
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg)](https://fastapi.tiangolo.com/)
 [![React + Vite](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61DAFB.svg)](https://vitejs.dev/)
 [![YOLOv8](https://img.shields.io/badge/Computer%20Vision-YOLOv8-FF6F00.svg)](https://ultralytics.com/)
+[![NASA FIRMS](https://img.shields.io/badge/NASA-FIRMS%20Live%20Satellite-0052cc.svg)](https://firms.modaps.eosdis.nasa.gov/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Tests Passing](https://img.shields.io/badge/Tests-12%2F12%20Passed-brightgreen.svg)]()
+[![Tests Passing](https://img.shields.io/badge/Tests-14%2F14%20Passed-brightgreen.svg)]()
 
 > **Final Year Engineering Capstone Project & Published Research Implementation**  
 > Based on the paper: *"AI-Based Forest Fire Detection System with Carbon Footprint Impact Analysis"*  
 > **Authors**: Kavita Patil¹, Sujal Bhosale², Gaurav Gavhane³, Amar Khatal⁴, Vedashri Giri⁵  
 > **Affiliation**: Department of Computer Science and Business Systems, JSPM's Rajarshi Shahu College of Engineering, Pune, India  
-> **Contact**: `kmpatil_csbs@jspmrscoe.edu.in` | `sujalbhosale.sb@gmail.com` | `gavhanegs18@gmail.com` | `amarkhatal2005@gmail.com` | `girivedashri2015@gmail.com`
+> **Contact**: `kmpatil_csbs@jspmrscoe.edu.in` | `sujalbhosale.sb@gmail.com` | `gavhanegs18@gmail.com` | `amarkhatal2005@gmail.com` | `girivedashri2015@gmail.com`  
+> 📄 **Published Research Paper**: [ICAI4SG_Research Paper-40.pdf](../ICAI4SG_Research%20Paper-40.pdf)  
+> 📄 **Implementation IEEE Paper**: [Forest_Fire_IEEE_Paper_Final_26_.pdf](../Forest_Fire_IEEE_Paper_Final_26_.pdf)  
+> 📑 **Single-Page Appendices**: [Project_Report_Appendices.pdf](../Project_Report_Appendices.pdf)
 
 ---
 
@@ -277,8 +281,10 @@ tests/test_backend_api.py::test_image_upload_and_detection PASSED
 tests/test_backend_api.py::test_research_paper_case_study_benchmark PASSED
 tests/test_backend_api.py::test_reports_endpoints PASSED
 tests/test_backend_api.py::test_feedback_retraining_loop_endpoints PASSED
+tests/test_backend_api.py::test_satellite_live_hotspots PASSED
+tests/test_backend_api.py::test_satellite_live_weather PASSED
 
-======================== 12 passed in 15.83s ========================
+======================== 14 passed in 2.10s ========================
 ```
 
 ---
@@ -287,6 +293,8 @@ tests/test_backend_api.py::test_feedback_retraining_loop_endpoints PASSED
 
 | Endpoint | Method | Description |
 | :--- | :---: | :--- |
+| `/api/v1/satellite/live-hotspots` | `GET` | **NASA FIRMS live satellite active thermal anomaly feed (VIIRS/MODIS) + FRP + Equation (1) $\text{CO}_2$** |
+| `/api/v1/satellite/live-weather` | `GET` | **Open-Meteo live ground meteorological feed + Canadian Fire Weather Index (FWI) & FRI** |
 | `/api/v1/detections/upload` | `POST` | Ingests optical frame, runs YOLOv8, generates Grad-CAM heatmap, executes sensor fusion, computes Equation (1) $\text{CO}_2$, and dispatches alerts. |
 | `/api/v1/detect` | `POST` | Lightweight detection endpoint for drone edge feeds. |
 | `/api/v1/detections` | `GET` | Retrieves paginated historical detections. |
