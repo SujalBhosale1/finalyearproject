@@ -72,12 +72,11 @@ Fig. 1 summarizes the implemented software pipeline in `Backend/`:
 
 ## IV. Datasets and Data Preparation
 
-Detector weights in this repository were trained and evaluated using two vision benchmarks paired with live satellite corroboration streams, replacing candidate-only placeholders:
+Detector weights in this repository were trained and evaluated on the Roboflow Forest Fire v10 benchmark paired with live satellite corroboration streams, replacing candidate-only placeholders:
 
 | Dataset / Stream | Role in Project | Split & Volume | Classes / Attributes |
 | :--- | :--- | :--- | :--- |
 | **Roboflow Forest Fire v10 (YOLOv11 format)** | Primary object-detector training & held-out evaluation | `2,892` train / `204` val (`573` inst.) / `208` test (`609` inst.) | 5 fine-grained classes (`Heavy smoke`, `Large fire`, `Low smoke`, `Medium fire`, `Small fire`) mapped operationally to `fire` / `smoke` |
-| **FLAME UAV Aerial Dataset** | Secondary binary frame classifier evaluation | `25,018` Fire + `14,357` No_Fire train; `8,617` cross-flight test | Binary (`Fire`, `No_Fire`) |
 | **NASA FIRMS Live Stream (NOAA-20 / NOAA-21 VIIRS & MODIS)** | Real-time satellite hotspot corroboration & Forest-Only geofencing | Live dynamic window (South Asia benchmark scan: `2,797` raw points) | `latitude`, `longitude`, `bright_ti4`, `frp`, `confidence`, `acq_date` |
 
 **Table II.** *Implemented datasets and satellite validation streams.*
@@ -176,33 +175,22 @@ Both candidate detectors were trained identically (`50 epochs`, `patience=10`, `
 
 `YOLO11n` reduces parameter count by `14.3%` and GFLOPs by `22.2%` while improving Precision by `+0.1117` (`+28.6%` relative), F1-score by `+0.0339`, and `mAP@0.5` by `+0.0198`, motivating its selection as the production detector (`92.5 FPS` end-to-end comfortably exceeds real-time camera frame rates).
 
-### B. Secondary Frame Classifier Evaluation (FLAME Cross-Flight)
-To verify cross-flight domain generalization, a lightweight 3-layer binary CNN trained on `8,000` balanced FLAME training frames achieved `99.31%` internal accuracy, but dropped to **`58.05%` Accuracy** (`Precision = 0.6605`, `Recall = 0.6097`) across the full `8,617`-image unseen flight test set—quantifying the cross-flight domain gap and justifying `YOLO11n` + temporal/weather fusion as the primary detector.
-
-| Classifier / Stage | Dataset & Split | Accuracy | Precision | Recall | Purpose in System |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Binary CNN (3-layer) | FLAME balanced subset (`8,000`) | `99.31%` | `—` | `—` | Sanity baseline |
-| Binary CNN (3-layer) | FLAME cross-flight test (`8,617`) | **`58.05%`** | `0.6605` | `0.6097` | Quantifies cross-flight shift |
-| `YOLO11n` Active Pipeline | Automated API Suite (`19/19` passing) | `—` | `—` | `—` | Primary production detection + fusion |
-
-**Table V.** *Secondary FLAME classifier domain-shift measurement vs. active YOLO11n API verification.*
-
-### C. System-Level & Forest-Only Satellite Verification
+### B. System-Level & Forest-Only Satellite Verification
 Automated FastAPI `TestClient` checks (`pytest tests -v`: **19 passed, 0 failed**) and live NASA FIRMS VIIRS pulls verified every pipeline gate:
 
 | Verification Check | Observed Output | Result |
 | :--- | :--- | :--- |
-| Full FastAPI Suite (`tests/test_backend_api.py`) | `19/19` tests passing (`10.40 s`), Vite production build passing (`11.01 s`) | **Verified** |
+| Full FastAPI Suite (`tests/test_backend_api.py`) | `19/19` tests passing, Vite production build passing | **Verified** |
 | Eq. (3) Temporal Stream (`/stream-frame`) | Frames `1–2` stay `PENDING_TEMPORAL_PERSISTENCE`; Frame `3/5` unlocks `CONFIRMED_FIRE` + Carbon + Alert | **Verified** |
 | EigenCAM Hooks (`gradcam.py`) | Real forward activations on `YOLO11n` layers `[10, 16, 19, 22]` write non-empty saliency overlays | **Verified** |
 | Uncalibrated Gate (`is_calibrated=False`) | Locks event to `detection_only`; `carbon_footprint = null` | **Verified** |
 | Benign-Weather False-Positive Gate | Moderate score (`0.50`) + `FRI < 45` suppresses to `LIKELY_FALSE_POSITIVE` (`0` carbon, `0` alerts) | **Verified** |
 | Live NASA FIRMS VIIRS South Asia Scan | `2,797` raw VIIRS hotspots $\rightarrow$ `437` `CONFIRMED_FOREST_ZONE`, `2,360` excluded (urban/agricultural) | **Verified** |
 
-**Table VI.** *End-to-end system, temporal gating, XAI, and live satellite verification results.*
+**Table V.** *End-to-end system, temporal gating, XAI, and live satellite verification results.*
 
-### D. Carbon Footprint & Uncertainty Output (Case Study Benchmark)
-Table VII summarizes `/api/v1/carbon/case-study` output (`Tropical Dry Forest`, $A = 5.2\,\text{ha}$, $B = 180\,\text{t ha}^{-1}$, $CF = 0.50$, $C_f = 0.47$):
+### C. Carbon Footprint & Uncertainty Output (Case Study Benchmark)
+Table VI summarizes `/api/v1/carbon/case-study` output (`Tropical Dry Forest`, $A = 5.2\,\text{ha}$, $B = 180\,\text{t ha}^{-1}$, $CF = 0.50$, $C_f = 0.47$):
 
 | Parameter / Output | Value | Uncertainty / Provenance |
 | :--- | :--- | :--- |
@@ -211,16 +199,15 @@ Table VII summarizes `/api/v1/carbon/case-study` output (`Tropical Dry Forest`, 
 | Estimated $\text{CO}_2$ Released ($E_{\text{CO}_2}$) | **`806.52 tonnes CO₂`** | **Eq. (7) Bounds: `569.18 – 1,043.86 tonnes` ($\pm 29.4\%$)** |
 | Passenger Vehicle Equivalency | `175 cars/year` (`4.6 t/car/yr`) | Severity: **High** (Rapid Dispatch) |
 
-**Table VII.** *Calibrated carbon footprint benchmark and Eq. (7) uncertainty bounds.*
+**Table VI.** *Calibrated carbon footprint benchmark and Eq. (7) uncertainty bounds.*
 
 ---
 
 ## IX. Limitations and Future Work
 
-1. **Moderate Baseline Object Recall (`0.3968` on `YOLO11n`)**: Distant thin smoke plumes and heavy haze reduce small-target recall; upgrading training schedules and mining hard negatives collected via `/api/v1/feedback/confirm` will improve sensitivity.
-2. **Secondary Classifier Capacity**: Replacing the 3-layer binary CNN (`58.05%` on cross-flight FLAME) with a pretrained `MobileNetV3-Small` or `ResNet18` backbone and running a stratified lighting/condition evaluation script (`Flame` vs `Smoke-only`, `Day` vs `Dusk`) remains a direct accuracy upgrade.
-3. **Camera Geometry vs. Nadir FOV**: Tower-mounted oblique cameras require intrinsic calibration and DEM ray-casting for exact ground polygon projection beyond rectangular FOV scaling.
-4. **Notification Gateway Credentials**: Alert dispatching runs an auditable console/API workflow in `notifier.py` awaiting production SMTP/Twilio credentials from disaster-response agencies.
+1. **Moderate Baseline Object Recall (`0.3968` on `YOLO11n`)**: Distant thin smoke plumes and heavy haze reduce small-target recall; domain-specific hard-negative training and stratified evaluation (`Flame` vs `Smoke-only`, `Day` vs `Dusk`) remain future accuracy improvements.
+2. **Camera Geometry vs. Nadir FOV**: Tower-mounted oblique cameras require intrinsic calibration and DEM ray-casting for exact ground polygon projection beyond rectangular FOV scaling.
+3. **Notification Gateway Credentials**: Alert dispatching runs an automated database logging and console simulation workflow in `notifier.py` awaiting production SMTP/Twilio credentials from disaster-response agencies.
 
 ---
 

@@ -53,8 +53,8 @@ const PROJECT_FAQS: FaqItem[] = [
     a: 'Two independent safety layers protect against false alarms: (1) On continuous stream mode (/api/v1/detections/stream-frame), Equation (3) Temporal Persistence keeps a sliding window of n = 5 frames and requires at least k = 3 detections exceeding τc = 0.25 before confirming an event. (2) Multimodal FRI Fusion checks temperature, humidity, and wind speed; moderate visual detections (0.25–0.75) under benign, humid, calm weather (FRI < 45 and no sensor anomaly) are suppressed as LIKELY_FALSE_POSITIVE.',
   },
   {
-    q: 'Why was YOLO11n selected as the active detector instead of YOLOv8n or the FLAME CNN?',
-    a: 'Both detectors were trained under identical settings (50 epochs, batch 16, imgsz 640, RTX 4050 6 GB) on 2,892 Roboflow Forest Fire v10 images and tested on 208 held-out test images (609 instances). YOLO11n outperformed YOLOv8n on Precision (0.5025 vs 0.3908), F1-score (0.4434 vs 0.4095), and mAP@0.5 (0.3932 vs 0.3734) using 14.3% fewer parameters (2.58M vs 3.01M) at 7.73 ms inference (129.3 FPS). Meanwhile, our secondary 3-layer binary CNN reached 99.31% on balanced FLAME training subsets but dropped to 58.05% on cross-flight test splits—proving YOLO11n + multimodal verification is far more reliable.',
+    q: 'Why was YOLO11n selected as the active detector instead of YOLOv8n?',
+    a: 'Both detectors were trained under identical settings (50 epochs, batch 16, imgsz 640, RTX 4050 6 GB) on 2,892 Roboflow Forest Fire v10 images and tested on 208 held-out test images (609 instances). YOLO11n outperformed YOLOv8n on Precision (0.5025 vs 0.3908), F1-score (0.4434 vs 0.4095), and mAP@0.5 (0.3932 vs 0.3734) using 14.3% fewer parameters (2.58M vs 3.01M) at 7.73 ms inference (129.3 FPS).',
   },
   {
     q: 'How is the carbon footprint (CO₂) and ±29.4% uncertainty range calculated?',
@@ -371,57 +371,50 @@ export const LandingPage: React.FC = () => {
                   <td className="py-4 px-5 font-bold text-white">YOLO11n Fire Detector</td>
                   <td className="py-4 px-5 font-mono text-emerald-400">yolo11n_fire.pt</td>
                   <td className="py-4 px-5">Every image upload &amp; stream frame</td>
-                  <td className="py-4 px-5">Primary detector (`2.58M` params): Precision `0.5025`, Recall `0.3968`, F1 `0.4434`, `mAP@0.5 = 0.3932`, `7.73 ms` (`129.3 FPS`).</td>
+                  <td className="py-4 px-5">Primary detector (2.58M params): Precision 0.5025, Recall 0.3968, F1 0.4434, mAP@0.5 = 0.3932, 7.73 ms (129.3 FPS).</td>
                   <td className="py-4 px-5"><Badge variant="success">Active Default</Badge></td>
                 </tr>
                 <tr className="hover:bg-slate-900/40">
                   <td className="py-4 px-5 font-bold text-white">YOLOv8n Baseline</td>
                   <td className="py-4 px-5 font-mono text-slate-300">yolov8n_fire.pt</td>
                   <td className="py-4 px-5">Benchmarking &amp; fallback config</td>
-                  <td className="py-4 px-5">Trained identically on Forest Fire v10 (`3.01M` params): `mAP@0.5 = 0.3734`, `P = 0.3908`, `R = 0.4300`, `5.14 ms`.</td>
+                  <td className="py-4 px-5">Trained identically on Forest Fire v10 (3.01M params): mAP@0.5 = 0.3734, P = 0.3908, R = 0.4300, 5.14 ms.</td>
                   <td className="py-4 px-5"><Badge variant="info">Baseline A</Badge></td>
                 </tr>
                 <tr className="hover:bg-slate-900/40">
                   <td className="py-4 px-5 font-bold text-white">EigenCAM XAI</td>
                   <td className="py-4 px-5 font-mono text-orange-400">gradcam.py</td>
                   <td className="py-4 px-5">Post-YOLO inference</td>
-                  <td className="py-4 px-5">PyTorch forward hooks on `YOLO11n` layers `[10, 16, 19, 22]` compute SVD heatmaps showing flame/smoke evidence.</td>
+                  <td className="py-4 px-5">PyTorch forward hooks on YOLO11n layers [10, 16, 19, 22] compute SVD heatmaps showing flame/smoke evidence.</td>
                   <td className="py-4 px-5"><Badge variant="success">Active</Badge></td>
                 </tr>
                 <tr className="hover:bg-slate-900/40">
                   <td className="py-4 px-5 font-bold text-white">Temporal Persistence Eq. (3)</td>
                   <td className="py-4 px-5 font-mono text-amber-400">temporal_tracker.py</td>
-                  <td className="py-4 px-5">Sequential `/stream-frame` feeds</td>
-                  <td className="py-4 px-5">Per-camera sliding window (`deque(maxlen=5)`); blocks transient glitches until `&ge; 3` frames exceed `τc = 0.25`.</td>
+                  <td className="py-4 px-5">Sequential /stream-frame feeds</td>
+                  <td className="py-4 px-5">Per-camera sliding window (deque maxlen=5); blocks transient glitches until &ge; 3 frames exceed &tau;c = 0.25.</td>
                   <td className="py-4 px-5"><Badge variant="success">Active</Badge></td>
                 </tr>
                 <tr className="hover:bg-slate-900/40">
                   <td className="py-4 px-5 font-bold text-white">Multimodal FRI Engine</td>
                   <td className="py-4 px-5 font-mono text-cyan-400">fusion_engine.py</td>
                   <td className="py-4 px-5">Before alert &amp; carbon stage</td>
-                  <td className="py-4 px-5">Cross-verifies visual score with Temp, Humidity, Wind (`FRI 0–100`) to suppress calm/humid false positives.</td>
+                  <td className="py-4 px-5">Cross-verifies visual score with Temp, Humidity, Wind (FRI 0–100) to suppress calm/humid false positives.</td>
                   <td className="py-4 px-5"><Badge variant="success">Active</Badge></td>
                 </tr>
                 <tr className="hover:bg-slate-900/40">
                   <td className="py-4 px-5 font-bold text-white">4-Gate Forest Geofence</td>
                   <td className="py-4 px-5 font-mono text-emerald-300">forest_geofence.py</td>
                   <td className="py-4 px-5">Live NASA VIIRS satellite pulls</td>
-                  <td className="py-4 px-5">Polygon containment + city &amp; crop-belt exclusion isolating `CONFIRMED_FOREST_ZONE` fires (`437 / 2,797`).</td>
+                  <td className="py-4 px-5">Polygon containment + city &amp; crop-belt exclusion isolating CONFIRMED_FOREST_ZONE fires (437 / 2,797).</td>
                   <td className="py-4 px-5"><Badge variant="success">Active</Badge></td>
                 </tr>
                 <tr className="hover:bg-slate-900/40">
                   <td className="py-4 px-5 font-bold text-white">IPCC Carbon + Eq. (7)</td>
                   <td className="py-4 px-5 font-mono text-teal-300">carbon_calculator.py</td>
                   <td className="py-4 px-5">Calibrated confirmed fires only</td>
-                  <td className="py-4 px-5">Computes hectares, biome CO₂ tonnes, car/tree equivalencies, and first-order uncertainty bounds (`±29.4%`).</td>
+                  <td className="py-4 px-5">Computes hectares, biome CO₂ tonnes, car/tree equivalencies, and first-order uncertainty bounds (±29.4%).</td>
                   <td className="py-4 px-5"><Badge variant="success">Active</Badge></td>
-                </tr>
-                <tr className="hover:bg-slate-900/40">
-                  <td className="py-4 px-5 font-bold text-white">FireBinaryCNN</td>
-                  <td className="py-4 px-5 font-mono text-slate-400">fire_classifier.pt</td>
-                  <td className="py-4 px-5">Offline FLAME cross-flight audit</td>
-                  <td className="py-4 px-5">3-layer CNN (`99.31%` internal subset vs `58.05%` cross-flight FLAME test), motivating YOLO11n adoption.</td>
-                  <td className="py-4 px-5"><Badge variant="warning">Benchmark Only</Badge></td>
                 </tr>
               </tbody>
             </table>
