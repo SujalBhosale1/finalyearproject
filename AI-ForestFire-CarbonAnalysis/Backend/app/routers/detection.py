@@ -284,6 +284,7 @@ async def _run_detection_pipeline(
         "status": record_status,
     }
 
+    notification_persisted = False
     if db is not None and (not temporal_mode or (temporal_status and temporal_status["temporal_confirmed"])):
         try:
             result = await db["detections"].insert_one(detection_record)
@@ -309,16 +310,23 @@ async def _run_detection_pipeline(
                     "severity": severity,
                     "channels_sent": alert_summary["channels"],
                     "message": alert_summary["message"],
+                    "latitude": latitude,
+                    "longitude": longitude,
+                    "forest_type": forest_type,
                     "timestamp": datetime.now(timezone.utc),
                     "resolved": False
                 }
-                await db["alerts"].insert_one(alert_record)
+                alert_res = await db["alerts"].insert_one(alert_record)
+                alert_summary["alert_id"] = str(alert_res.inserted_id)
+                notification_persisted = True
         except Exception:
             pass
 
     return {
         "status": "success",
         "detection_id": detection_id_str,
+        "notification_persisted": notification_persisted,
+        "database_backend": "local_persistent_store" if getattr(db, "is_local_fallback", False) else ("mongodb" if db is not None else "none"),
         "filename": safe_filename,
         "model_used": os.path.basename(detector.model_path),
         "area_status": area_status,

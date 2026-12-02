@@ -4,7 +4,6 @@ import {
   Camera,
   Flame,
   CheckCircle2,
-  AlertTriangle,
   RefreshCw,
   Sparkles,
   MapPin,
@@ -118,7 +117,6 @@ export const FireDetectionPage: React.FC = () => {
     wind_speed_kmh: 26.5,
   });
   const [isCalibrated, setIsCalibrated] = useState(true);
-  const [feedbackStatus, setFeedbackStatus] = useState<string | null>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -220,8 +218,7 @@ export const FireDetectionPage: React.FC = () => {
   const executeDetection = async (file: File, telemetry = weatherTelemetry) => {
     setIsProcessing(true);
     setHasResult(false);
-    setFeedbackStatus(null);
-    toast.info('Running Stage 1-5 Pipeline: YOLO11n + EigenCAM XAI + IoT Fusion + Carbon Engine...');
+    toast.info('Running Stage 1-5 Automated Pipeline: YOLO11n + EigenCAM XAI + IoT Fusion + DB Alert...');
 
     try {
       const apiRes = await apiFetch('/api/v1/detections/upload', {
@@ -244,7 +241,6 @@ export const FireDetectionPage: React.FC = () => {
 
   const runTemporalBurst = async (file: File, telemetry = weatherTelemetry) => {
     setIsProcessing(true);
-    setFeedbackStatus(null);
     toast.info('Running Eq. (3) Temporal Persistence Burst (3 of 5 frames)...');
 
     try {
@@ -277,36 +273,6 @@ export const FireDetectionPage: React.FC = () => {
     }
     setIsProcessing(false);
     toast.error('Temporal burst stream requires live backend connection.');
-  };
-
-  const submitOperatorFeedback = async (isTruePositive: boolean) => {
-    if (!detectionData) return;
-    try {
-      const res = await apiFetch('/api/v1/feedback/confirm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          detection_id: detectionData.detection_id || 'manual_ui_sample',
-          confirmed_by: 'Dashboard Operator',
-          is_true_positive: isTruePositive,
-          observed_class: isTruePositive ? (detectionData.has_fire ? 'fire' : 'smoke') : 'cloud',
-          burn_severity_observed: isTruePositive ? 'high' : 'low',
-          biome_verified: weatherTelemetry.forest_type,
-          notes: isTruePositive
-            ? 'Operator confirmed wildfire detection for retraining queue.'
-            : 'Operator flagged false alarm (glare/cloud) for negative hard-mining.',
-        }),
-      });
-      if (res.ok) {
-        const label = isTruePositive ? 'Confirmed Fire' : 'Marked False Alarm';
-        setFeedbackStatus(label);
-        toast.success(`Feedback Recorded: ${label}`, {
-          description: 'Queued in /api/v1/feedback/queue for next model retraining cycle.',
-        });
-      }
-    } catch {
-      toast.error('Could not submit feedback to backend.');
-    }
   };
 
   const applyFallbackResult = (rawUrl: string, telemetry = weatherTelemetry) => {
@@ -873,28 +839,31 @@ export const FireDetectionPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Operator Feedback Loop (Section 6.6 Continuous Learning) */}
-                <div className="pt-2 space-y-2 border-t border-slate-200 dark:border-slate-800">
-                  <span className="text-[11px] font-semibold text-slate-400 block">
-                    Operator Ground-Truth Verification (Sec 6.6 Retraining Queue){feedbackStatus ? ` — ${feedbackStatus}` : ''}
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                      onClick={() => submitOperatorFeedback(true)}
-                    >
-                      Confirm True Fire
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      leftIcon={<AlertTriangle className="w-3.5 h-3.5" />}
-                      onClick={() => submitOperatorFeedback(false)}
-                    >
-                      Mark False Alarm
-                    </Button>
+                {/* Automated Database Notification Status */}
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-900/70 border border-slate-800 text-xs">
+                    <div className="flex items-center gap-2">
+                      {detectionData.alert ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      ) : (
+                        <ShieldCheck className="w-4 h-4 text-slate-400 shrink-0" />
+                      )}
+                      <div>
+                        <span className="font-bold text-white block">
+                          {detectionData.alert
+                            ? 'Automated Fire Notification Logged to Database'
+                            : 'Automated Pipeline Decision Logged'}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {detectionData.alert
+                            ? `Alert #${detectionData.alert.alert_id || detectionData.detection_id} dispatched via ${(detectionData.alert.channels || ['dashboard']).join(', ').toUpperCase()}`
+                            : detectionData.multimodal_fusion?.verification_status || 'Fully automated — no manual confirmation required.'}
+                        </span>
+                      </div>
+                    </div>
+                    <Badge variant={detectionData.alert ? 'success' : 'info'}>
+                      {detectionData.notification_persisted ? 'Saved in DB' : 'Auto'}
+                    </Badge>
                   </div>
                 </div>
               </div>

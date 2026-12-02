@@ -154,9 +154,9 @@ Every component listed in Table III corresponds to verified modules and executed
 | **Temporal & Multimodal Fusion** | `temporal_tracker.py` (`deque` $k/n$ window), `fusion_engine.py` (Fire Risk Index + false-positive suppression) | **Implemented** |
 | **Burned Area, Forest Geofence & Carbon** | `carbon_calculator.py` (Eqs. 1, 5–7, $\pm 29.4\%$), `forest_geofence.py` + `forest_reserves.geojson` (4-Gate filter) | **Implemented** |
 | **Backend API Server** | Python **FastAPI** + **Uvicorn** (`Backend/main.py`, `/api/v1/*`, `/health`, Swagger docs) | **Implemented** |
-| **Database Layer** | MongoDB with Motor async driver + resilient offline fallback (`database/connection.py`) | **Implemented** |
+| **Database Layer** | MongoDB with Motor async driver + persistent JSON database store fallback (`database/local_store.py`) | **Implemented** |
 | **Web Dashboard & GIS Map** | React 18, TypeScript, Vite, Tailwind CSS, Leaflet satellite map, Open-Meteo & NASA FIRMS VIIRS | **Implemented** |
-| **Alert Dispatch & Active Learning** | Severity-tiered alerting (`notifier.py`) + Operator feedback queue (`/api/v1/feedback/confirm`) | **Simulated Dispatch / Queue Implemented** |
+| **Automated Alert Dispatch** | Automated severity-tiered alert generation & persistent database logging (`notifier.py` + `/api/v1/alerts`) | **Implemented (SMS/Email Mocked)** |
 
 **Table III.** *Implemented software stack and verification status.*
 

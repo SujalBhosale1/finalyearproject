@@ -59,6 +59,7 @@ AI-ForestFire-CarbonAnalysis/uploads/*
 !AI-ForestFire-CarbonAnalysis/uploads/.gitkeep
 AI-ForestFire-CarbonAnalysis/Backend/uploads/*
 !AI-ForestFire-CarbonAnalysis/Backend/uploads/.gitkeep
+AI-ForestFire-CarbonAnalysis/data/local_database.json*
 
 # Operating System & IDE files
 .DS_Store

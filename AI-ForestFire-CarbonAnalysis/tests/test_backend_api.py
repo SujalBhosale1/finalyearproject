@@ -363,6 +363,13 @@ def test_temporal_persistence_eq3_stream_frames(monkeypatch):
     assert d3["area_status"] == "estimated"
     assert d3["carbon_footprint"] is not None
     assert d3["alert"] is not None
+    assert d3["notification_persisted"] is True
+    assert d3["alert"].get("alert_id")
+
+    alerts_res = client.get("/api/v1/alerts?limit=10")
+    assert alerts_res.status_code == 200
+    alert_ids = [a.get("id") for a in alerts_res.json()]
+    assert d3["alert"]["alert_id"] in alert_ids
 
 
 def test_eigencam_xai_with_yolo_hooks(tmp_path):
