@@ -303,3 +303,90 @@ def test_forest_only_geofence_and_habitation_exclusion():
     for hs in sat_data["hotspots"]:
         assert hs["is_forest_only"] is True
         assert hs["zone_status"] == "CONFIRMED_FOREST_ZONE"
+
+
+def test_temporal_persistence_eq3_stream_frames(monkeypatch):
+    import Backend.app.routers.detection as det_router
+
+    monkeypatch.setattr(
+        det_router.detector,
+        "run_inference",
+        lambda path: [{"class_name": "fire", "confidence": 0.85, "box": {"x_min": 80, "y_min": 80, "x_max": 320, "y_max": 320}}],
+    )
+
+    reset_resp = client.post("/api/v1/detections/stream-reset?source_id=cam_test_eq3")
+    assert reset_resp.status_code == 200
+
+    # Frames 1 & 2: must remain pending temporal persistence (k=3 in n=5)
+    for idx in (1, 2):
+        resp = client.post(
+            "/api/v1/detections/stream-frame",
+            files={"file": (f"frame_{idx}.jpg", create_dummy_image_bytes(), "image/jpeg")},
+            data={
+                "source_id": "cam_test_eq3",
+                "k": "3",
+                "n": "5",
+                "temperature_c": "40.0",
+                "humidity_percent": "15.0",
+                "wind_speed_kmh": "32.0",
+                "is_calibrated": "true",
+            },
+        )
+        assert resp.status_code == 200
+        d = resp.json()
+        assert d["temporal_persistence"]["window_hits"] == idx
+        assert d["temporal_persistence"]["temporal_confirmed"] is False
+        assert d["multimodal_fusion"]["decision"] == "PENDING_TEMPORAL_PERSISTENCE"
+        assert d["area_status"] == "pending_temporal_persistence"
+        assert d["carbon_footprint"] is None
+        assert d["alert"] is None
+
+    # Frame 3: hits k=3/5 -> confirms fire + triggers carbon & alert
+    resp3 = client.post(
+        "/api/v1/detections/stream-frame",
+        files={"file": ("frame_3.jpg", create_dummy_image_bytes(), "image/jpeg")},
+        data={
+            "source_id": "cam_test_eq3",
+            "k": "3",
+            "n": "5",
+            "temperature_c": "40.0",
+            "humidity_percent": "15.0",
+            "wind_speed_kmh": "32.0",
+            "is_calibrated": "true",
+        },
+    )
+    assert resp3.status_code == 200
+    d3 = resp3.json()
+    assert d3["temporal_persistence"]["window_hits"] == 3
+    assert d3["temporal_persistence"]["temporal_confirmed"] is True
+    assert d3["multimodal_fusion"]["decision"] == "CONFIRMED_FIRE"
+    assert d3["area_status"] == "estimated"
+    assert d3["carbon_footprint"] is not None
+    assert d3["alert"] is not None
+
+
+def test_eigencam_xai_with_yolo_hooks(tmp_path):
+    import cv2
+    import numpy as np
+    import Backend.app.routers.detection as det_router
+
+    img_path = tmp_path / "eigencam_test.jpg"
+    sample_img = np.zeros((320, 320, 3), dtype=np.uint8)
+    cv2.circle(sample_img, (160, 160), 60, (20, 120, 255), -1)
+    cv2.imwrite(str(img_path), sample_img)
+
+    annotated_path, gradcam_path = det_router.generate_gradcam_overlay(
+        image_path=str(img_path),
+        detections=[{"class_name": "fire", "confidence": 0.88, "box": {"x_min": 95, "y_min": 95, "x_max": 225, "y_max": 225}}],
+        output_dir=str(tmp_path),
+        output_filename="eigencam_test.jpg",
+        yolo_model=det_router.detector.model,
+    )
+
+    assert annotated_path is not None and os.path.exists(annotated_path)
+    assert gradcam_path is not None and os.path.exists(gradcam_path)
+
+    grad_img = cv2.imread(gradcam_path)
+    assert grad_img is not None
+    assert grad_img.shape[:2] == sample_img.shape[:2]
+    assert np.any(grad_img != sample_img)

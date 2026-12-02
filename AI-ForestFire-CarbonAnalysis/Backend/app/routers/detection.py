@@ -8,6 +8,7 @@ from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Query
 import importlib
 
 from Backend.app.config import settings
+from Backend.app.services.temporal_tracker import temporal_tracker
 from database.connection import get_database
 from database.models import FireDetection, DetectionItem, BoundingBox
 from alerts.notifier import AlertNotifier
@@ -50,36 +51,38 @@ def fix_mongo_id(doc: dict) -> dict:
     return doc
 
 
-@router.post("/upload", response_model=dict)
-@detect_router.post("/detect", response_model=dict)
-async def process_image_upload(
-    file: UploadFile = File(...),
-    latitude: Optional[float] = Form(11.6664),
-    longitude: Optional[float] = Form(76.6291),
-    forest_type: Optional[str] = Form("tropical_dry_forest"),
-    temperature_c: Optional[float] = Form(34.2),
-    humidity_percent: Optional[float] = Form(22.0),
-    wind_speed_kmh: Optional[float] = Form(26.5),
-    sensor_anomaly: Optional[bool] = Form(False),
-    is_calibrated: Optional[bool] = Form(True),
-    fov_width_m: Optional[float] = Form(250.0),
-    fov_height_m: Optional[float] = Form(250.0),
-    calibrated_area_ha: Optional[float] = Form(None)
-):
+async def _run_detection_pipeline(
+    file: UploadFile,
+    latitude: Optional[float],
+    longitude: Optional[float],
+    forest_type: Optional[str],
+    temperature_c: Optional[float],
+    humidity_percent: Optional[float],
+    wind_speed_kmh: Optional[float],
+    sensor_anomaly: Optional[bool],
+    is_calibrated: Optional[bool],
+    fov_width_m: Optional[float],
+    fov_height_m: Optional[float],
+    calibrated_area_ha: Optional[float],
+    temporal_mode: bool = False,
+    source_id: str = "default_stream",
+    temporal_k: int = 3,
+    temporal_n: int = 5,
+    temporal_reset: bool = False,
+) -> dict:
     """
-    Full 5-Stage Pipeline execution:
-    1. Optical visual ingestion
-    2. YOLOv8 detection + Grad-CAM interpretability saliency heatmap
-    3. Multimodal sensor fusion (cross-source verification)
-    4. Biome-aware Carbon footprint estimation (Equation 1)
-    5. Severity-tiered alerting & agency logging
+    Shared 5-stage pipeline for single-frame detection and Eq. (3) temporal stream persistence.
     """
-    if not file.content_type.startswith("image/"):
+    if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="File uploaded must be an image (JPEG/PNG).")
 
+    if temporal_mode and temporal_reset:
+        temporal_tracker.reset(source_id)
+
     # 1. Save uploaded file to disk
-    timestamp_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    safe_filename = f"{timestamp_str}_{file.filename.replace(' ', '_')}"
+    timestamp_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
+    safe_name = (file.filename or "frame.jpg").replace(" ", "_")
+    safe_filename = f"{timestamp_str}_{safe_name}"
     file_path = os.path.join(UPLOAD_DIR, safe_filename)
 
     with open(file_path, "wb") as buffer:
@@ -128,16 +131,28 @@ async def process_image_upload(
             )
         )
 
-    # 3. Generate Grad-CAM Saliency Overlay & Annotated Image (Section 6.2)
+    # 3. Generate EigenCAM Saliency Overlay & Annotated Image (Section 6.2)
     annotated_path, gradcam_path = generate_gradcam_overlay(
         image_path=file_path,
         detections=raw_detections,
         output_dir=UPLOAD_DIR,
-        output_filename=safe_filename
+        output_filename=safe_filename,
+        yolo_model=detector.model,
     )
 
     annotated_url = f"/uploads/annotated_{safe_filename}" if annotated_path else f"/uploads/{safe_filename}"
     gradcam_url = f"/uploads/gradcam_{safe_filename}" if gradcam_path else f"/uploads/{safe_filename}"
+
+    # 3b. Temporal Persistence Check (Paper Eq. 3: sum z_t >= k over sliding window of n frames)
+    temporal_status = None
+    if temporal_mode:
+        has_visual_hit = (has_fire or has_smoke) and (max_confidence >= settings.CONFIDENCE_THRESHOLD)
+        temporal_status = temporal_tracker.update(
+            source_id=source_id,
+            has_detection=has_visual_hit,
+            k=temporal_k,
+            n=temporal_n,
+        )
 
     # 4. Multimodal Sensor Fusion & Decision Logic (Section 6.3 & 6.4)
     weather_info = {
@@ -147,14 +162,26 @@ async def process_image_upload(
         "condition": "Dry & High Wind"
     }
 
-    fusion_result = execute_multimodal_fusion(
-        has_fire=has_fire,
-        has_smoke=has_smoke,
-        max_confidence=max_confidence,
-        detections=raw_detections,
-        weather_info=weather_info,
-        sensor_anomaly=bool(sensor_anomaly)
-    )
+    if temporal_status is not None and not temporal_status["temporal_confirmed"]:
+        fusion_result = {
+            "decision": "PENDING_TEMPORAL_PERSISTENCE",
+            "verification_status": (
+                f"Awaiting temporal persistence Eq. (3): "
+                f"{temporal_status['window_hits']}/{temporal_status['required_k']} confirmed hits "
+                f"in last {temporal_status['window_len']} frame(s) (tau_c={settings.CONFIDENCE_THRESHOLD})."
+            ),
+            "fusion_reasoning": "Single/transient frame below k-of-n temporal persistence threshold.",
+            "environmental_telemetry": weather_info,
+        }
+    else:
+        fusion_result = execute_multimodal_fusion(
+            has_fire=has_fire,
+            has_smoke=has_smoke,
+            max_confidence=max_confidence,
+            detections=raw_detections,
+            weather_info=weather_info,
+            sensor_anomaly=bool(sensor_anomaly)
+        )
 
     # 5. Carbon Footprint Estimation (Equation 1) & False-Positive Suppression Enforcement (Sec 6.4)
     carbon_summary = None
@@ -226,6 +253,8 @@ async def process_image_upload(
             }
     elif decision == "LIKELY_FALSE_POSITIVE":
         area_status = "suppressed_false_positive"
+    elif decision == "PENDING_TEMPORAL_PERSISTENCE":
+        area_status = "pending_temporal_persistence"
     else:
         area_status = "monitoring"
 
@@ -234,7 +263,9 @@ async def process_image_upload(
     detection_id_str = str(ObjectId())
     record_status = (
         "active" if decision == "CONFIRMED_FIRE"
-        else ("suppressed_false_positive" if decision == "LIKELY_FALSE_POSITIVE" else "cleared")
+        else ("suppressed_false_positive" if decision == "LIKELY_FALSE_POSITIVE" else (
+            "pending_temporal_persistence" if decision == "PENDING_TEMPORAL_PERSISTENCE" else "cleared"
+        ))
     )
 
     detection_record = {
@@ -247,12 +278,13 @@ async def process_image_upload(
         "forest_type": forest_type,
         "weather_info": weather_info,
         "multimodal_fusion": fusion_result,
+        "temporal_persistence": temporal_status,
         "area_status": area_status,
         "model_used": os.path.basename(detector.model_path),
         "status": record_status,
     }
 
-    if db is not None:
+    if db is not None and (not temporal_mode or (temporal_status and temporal_status["temporal_confirmed"])):
         try:
             result = await db["detections"].insert_one(detection_record)
             detection_id_str = str(result.inserted_id)
@@ -301,8 +333,100 @@ async def process_image_upload(
         "max_confidence": round(max_confidence, 4),
         "detections": [d.model_dump() for d in formatted_detections],
         "multimodal_fusion": fusion_result,
+        "temporal_persistence": temporal_status,
         "carbon_footprint": carbon_summary,
         "alert": alert_summary
+    }
+
+
+@router.post("/upload", response_model=dict)
+@detect_router.post("/detect", response_model=dict)
+async def process_image_upload(
+    file: UploadFile = File(...),
+    latitude: Optional[float] = Form(11.6664),
+    longitude: Optional[float] = Form(76.6291),
+    forest_type: Optional[str] = Form("tropical_dry_forest"),
+    temperature_c: Optional[float] = Form(34.2),
+    humidity_percent: Optional[float] = Form(22.0),
+    wind_speed_kmh: Optional[float] = Form(26.5),
+    sensor_anomaly: Optional[bool] = Form(False),
+    is_calibrated: Optional[bool] = Form(True),
+    fov_width_m: Optional[float] = Form(250.0),
+    fov_height_m: Optional[float] = Form(250.0),
+    calibrated_area_ha: Optional[float] = Form(None)
+):
+    """
+    Full 5-Stage Pipeline execution for single-frame image upload.
+    """
+    return await _run_detection_pipeline(
+        file=file,
+        latitude=latitude,
+        longitude=longitude,
+        forest_type=forest_type,
+        temperature_c=temperature_c,
+        humidity_percent=humidity_percent,
+        wind_speed_kmh=wind_speed_kmh,
+        sensor_anomaly=sensor_anomaly,
+        is_calibrated=is_calibrated,
+        fov_width_m=fov_width_m,
+        fov_height_m=fov_height_m,
+        calibrated_area_ha=calibrated_area_ha,
+        temporal_mode=False,
+    )
+
+
+@router.post("/stream-frame", response_model=dict)
+async def process_stream_frame(
+    file: UploadFile = File(...),
+    source_id: str = Form("cam_01"),
+    k: int = Form(3),
+    n: int = Form(5),
+    reset: bool = Form(False),
+    latitude: Optional[float] = Form(11.6664),
+    longitude: Optional[float] = Form(76.6291),
+    forest_type: Optional[str] = Form("tropical_dry_forest"),
+    temperature_c: Optional[float] = Form(34.2),
+    humidity_percent: Optional[float] = Form(22.0),
+    wind_speed_kmh: Optional[float] = Form(26.5),
+    sensor_anomaly: Optional[bool] = Form(False),
+    is_calibrated: Optional[bool] = Form(True),
+    fov_width_m: Optional[float] = Form(250.0),
+    fov_height_m: Optional[float] = Form(250.0),
+    calibrated_area_ha: Optional[float] = Form(None)
+):
+    """
+    Sequential frame endpoint enforcing Paper Eq. (3) temporal persistence:
+    triggers confirmation & carbon/alert dispatch only when >= k frames
+    within a sliding window of n frames exceed tau_c = 0.25.
+    """
+    return await _run_detection_pipeline(
+        file=file,
+        latitude=latitude,
+        longitude=longitude,
+        forest_type=forest_type,
+        temperature_c=temperature_c,
+        humidity_percent=humidity_percent,
+        wind_speed_kmh=wind_speed_kmh,
+        sensor_anomaly=sensor_anomaly,
+        is_calibrated=is_calibrated,
+        fov_width_m=fov_width_m,
+        fov_height_m=fov_height_m,
+        calibrated_area_ha=calibrated_area_ha,
+        temporal_mode=True,
+        source_id=source_id,
+        temporal_k=k,
+        temporal_n=n,
+        temporal_reset=reset,
+    )
+
+
+@router.post("/stream-reset", response_model=dict)
+async def reset_stream_window(source_id: Optional[str] = Query(None)):
+    """Clears the sliding temporal persistence window for a camera or all cameras."""
+    temporal_tracker.reset(source_id)
+    return {
+        "status": "reset",
+        "source_id": source_id or "all",
     }
 
 

@@ -162,12 +162,7 @@ export const FireDetectionPage: React.FC = () => {
     }
   };
 
-  const executeDetection = async (file: File, telemetry = weatherTelemetry) => {
-    setIsProcessing(true);
-    setHasResult(false);
-    setFeedbackStatus(null);
-    toast.info('Running Stage 1-5 Pipeline: YOLO11n + Saliency XAI + IoT Fusion + Carbon Engine...');
-
+  const buildDetectionFormData = (file: File, telemetry = weatherTelemetry) => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('latitude', telemetry.latitude.toString());
@@ -177,50 +172,67 @@ export const FireDetectionPage: React.FC = () => {
     formData.append('humidity_percent', telemetry.humidity_percent.toString());
     formData.append('wind_speed_kmh', telemetry.wind_speed_kmh.toString());
     formData.append('is_calibrated', isCalibrated ? 'true' : 'false');
+    return formData;
+  };
+
+  const handleDetectionResponse = (data: any, telemetry = weatherTelemetry) => {
+    setDetectionData(data);
+    if (data.annotated_image_url) {
+      setAnnotatedUrl(data.annotated_image_url);
+    }
+    if (data.gradcam_image_url) {
+      setGradcamUrl(data.gradcam_image_url);
+    }
+    setHasResult(true);
+
+    const decision = data.multimodal_fusion?.decision;
+    if (decision === 'LIKELY_FALSE_POSITIVE') {
+      toast.warning('False Positive Suppressed by Multimodal Fusion', {
+        description: data.multimodal_fusion?.fusion_reasoning || 'Benign weather conditions — no emergency dispatch.',
+      });
+    } else if (decision === 'PENDING_TEMPORAL_PERSISTENCE') {
+      const tp = data.temporal_persistence;
+      toast.info(`Temporal Persistence Gate (${tp?.window_hits ?? 0}/${tp?.required_k ?? 3})`, {
+        description: data.multimodal_fusion?.verification_status || 'Buffering consecutive frames...',
+      });
+    } else if (data.area_status === 'detection_only') {
+      toast.info('Detection Confirmed (Uncalibrated — Detection Only)', {
+        description: 'Enable Spatial Calibration (FOV) to compute hectares & CO₂ emissions.',
+      });
+    } else if (data.alert) {
+      addAlert({
+        title: `${data.alert.severity} Wildfire Detection (${data.model_used || 'yolo11n_fire.pt'})`,
+        message: data.alert.message,
+        severity: (['Low', 'Medium', 'High', 'Critical'].includes(data.alert.severity) ? data.alert.severity : 'Critical'),
+        location: `${telemetry.latitude.toFixed(4)}° N, ${telemetry.longitude.toFixed(4)}° E`,
+        status: 'Active',
+      });
+      toast.success(`Pipeline Complete: ${data.alert.severity} Alert Generated!`, {
+        description: `CO₂ Estimate: ${data.carbon_footprint?.co2_emissions_tonnes ?? 0} t | Decision: ${decision}`,
+      });
+    } else {
+      toast.info(`Scan Complete (${decision || 'ALL_CLEAR'})`, {
+        description: data.multimodal_fusion?.verification_status || 'No active hazard detected.',
+      });
+    }
+  };
+
+  const executeDetection = async (file: File, telemetry = weatherTelemetry) => {
+    setIsProcessing(true);
+    setHasResult(false);
+    setFeedbackStatus(null);
+    toast.info('Running Stage 1-5 Pipeline: YOLO11n + EigenCAM XAI + IoT Fusion + Carbon Engine...');
 
     try {
       const apiRes = await apiFetch('/api/v1/detections/upload', {
         method: 'POST',
-        body: formData,
+        body: buildDetectionFormData(file, telemetry),
       });
 
       if (apiRes.ok) {
         const data = await apiRes.json();
-        setDetectionData(data);
-        if (data.annotated_image_url) {
-          setAnnotatedUrl(data.annotated_image_url);
-        }
-        if (data.gradcam_image_url) {
-          setGradcamUrl(data.gradcam_image_url);
-        }
-        setHasResult(true);
         setIsProcessing(false);
-
-        const decision = data.multimodal_fusion?.decision;
-        if (decision === 'LIKELY_FALSE_POSITIVE') {
-          toast.warning('False Positive Suppressed by Multimodal Fusion', {
-            description: data.multimodal_fusion?.fusion_reasoning || 'Benign weather conditions — no emergency dispatch.',
-          });
-        } else if (data.area_status === 'detection_only') {
-          toast.info('Detection Confirmed (Uncalibrated — Detection Only)', {
-            description: 'Enable Spatial Calibration (FOV) to compute hectares & CO₂ emissions.',
-          });
-        } else if (data.alert) {
-          addAlert({
-            title: `${data.alert.severity} Wildfire Detection (${data.model_used || 'yolo11n_fire.pt'})`,
-            message: data.alert.message,
-            severity: (['Low', 'Medium', 'High', 'Critical'].includes(data.alert.severity) ? data.alert.severity : 'Critical'),
-            location: `${telemetry.latitude.toFixed(4)}° N, ${telemetry.longitude.toFixed(4)}° E`,
-            status: 'Active',
-          });
-          toast.success(`Pipeline Complete: ${data.alert.severity} Alert Generated!`, {
-            description: `CO₂ Estimate: ${data.carbon_footprint?.co2_emissions_tonnes ?? 0} t | Decision: ${decision}`,
-          });
-        } else {
-          toast.info(`Scan Complete (${decision || 'ALL_CLEAR'})`, {
-            description: data.multimodal_fusion?.verification_status || 'No active hazard detected.',
-          });
-        }
+        handleDetectionResponse(data, telemetry);
         return;
       }
     } catch {
@@ -228,6 +240,43 @@ export const FireDetectionPage: React.FC = () => {
     }
 
     applyFallbackResult(URL.createObjectURL(file), telemetry);
+  };
+
+  const runTemporalBurst = async (file: File, telemetry = weatherTelemetry) => {
+    setIsProcessing(true);
+    setFeedbackStatus(null);
+    toast.info('Running Eq. (3) Temporal Persistence Burst (3 of 5 frames)...');
+
+    try {
+      await apiFetch('/api/v1/detections/stream-reset?source_id=ui_burst_cam', { method: 'POST' });
+      let latestData: any = null;
+      for (let i = 0; i < 3; i++) {
+        const fd = buildDetectionFormData(file, telemetry);
+        fd.append('source_id', 'ui_burst_cam');
+        fd.append('k', '3');
+        fd.append('n', '5');
+        const res = await apiFetch('/api/v1/detections/stream-frame', {
+          method: 'POST',
+          body: fd,
+        });
+        if (res.ok) {
+          latestData = await res.json();
+          setDetectionData(latestData);
+          if (latestData.annotated_image_url) setAnnotatedUrl(latestData.annotated_image_url);
+          if (latestData.gradcam_image_url) setGradcamUrl(latestData.gradcam_image_url);
+          setHasResult(true);
+        }
+      }
+      setIsProcessing(false);
+      if (latestData) {
+        handleDetectionResponse(latestData, telemetry);
+      }
+      return;
+    } catch {
+      // Backend error fallback
+    }
+    setIsProcessing(false);
+    toast.error('Temporal burst stream requires live backend connection.');
   };
 
   const submitOperatorFeedback = async (isTruePositive: boolean) => {
@@ -510,7 +559,7 @@ export const FireDetectionPage: React.FC = () => {
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent p-3 flex flex-col justify-end text-white">
                     <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-400">{samp.tag}</span>
                     <span className="text-xs font-bold leading-tight text-white">{samp.name}</span>
-                    <span className="text-[10px] text-emerald-300 font-medium mt-1">Click to run YOLOv8 + Grad-CAM →</span>
+                    <span className="text-[10px] text-emerald-300 font-medium mt-1">Click to run YOLO11n + EigenCAM →</span>
                   </div>
                 </div>
               ))}
@@ -533,9 +582,9 @@ export const FireDetectionPage: React.FC = () => {
             <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <CardTitle icon={<Eye className="w-5 h-5 text-emerald-500" />}>
-                  Visual Analytics & Explainability (XAI)
+                  Visual Analytics &amp; Explainability (XAI)
                 </CardTitle>
-                <CardDescription>Toggle between bounding boxes and Grad-CAM interpretability overlay.</CardDescription>
+                <CardDescription>Toggle between bounding boxes and EigenCAM convolutional activation overlay.</CardDescription>
               </div>
 
               {/* View Mode Toggle Buttons */}
@@ -555,7 +604,7 @@ export const FireDetectionPage: React.FC = () => {
                       activeView === 'gradcam' ? 'bg-orange-600 text-white shadow' : 'text-slate-400 hover:text-white'
                     }`}
                   >
-                    Grad-CAM XAI
+                    EigenCAM XAI
                   </button>
                   <button
                     onClick={() => setActiveView('raw')}
@@ -606,6 +655,21 @@ export const FireDetectionPage: React.FC = () => {
                   <Badge variant="success">Cross-Source Verified</Badge>
                 </div>
                 <p className="text-xs text-slate-300">{detectionData.multimodal_fusion.verification_status}</p>
+                {detectionData.temporal_persistence && (
+                  <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-slate-700 text-[11px] font-mono">
+                    <span className="text-slate-300 flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-amber-400" />
+                      Eq. (3) Temporal Persistence ({detectionData.temporal_persistence.source_id}):{' '}
+                      <b className="text-white">
+                        {detectionData.temporal_persistence.window_hits}/{detectionData.temporal_persistence.window_len} frames
+                      </b>{' '}
+                      (k≥{detectionData.temporal_persistence.required_k} in n={detectionData.temporal_persistence.window_n})
+                    </span>
+                    <Badge variant={detectionData.temporal_persistence.temporal_confirmed ? 'success' : 'warning'}>
+                      {detectionData.temporal_persistence.temporal_confirmed ? 'Confirmed' : 'Pending'}
+                    </Badge>
+                  </div>
+                )}
                 <div className="grid grid-cols-3 gap-2 pt-1 text-[11px] font-mono">
                   <div className="bg-slate-800/80 p-2 rounded-xl">
                     <span className="text-slate-400 block">Ambient Temp</span>
@@ -637,14 +701,27 @@ export const FireDetectionPage: React.FC = () => {
                 Diagnostic & Carbon Summary
               </CardTitle>
               {hasResult && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => selectedFile && executeDetection(selectedFile)}
-                  leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-                >
-                  Re-analyze
-                </Button>
+                <div className="flex items-center gap-1.5">
+                  {selectedFile && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => runTemporalBurst(selectedFile)}
+                      leftIcon={<Clock className="w-3.5 h-3.5" />}
+                      title="Simulate 3 sequential stream frames to test Eq. (3) temporal persistence"
+                    >
+                      Temporal Burst (Eq. 3)
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => selectedFile && executeDetection(selectedFile)}
+                    leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                  >
+                    Re-analyze
+                  </Button>
+                </div>
               )}
             </CardHeader>
 
