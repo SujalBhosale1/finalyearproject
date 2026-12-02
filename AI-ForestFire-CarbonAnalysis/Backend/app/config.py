@@ -4,7 +4,7 @@ from pydantic_settings import BaseSettings
 from typing import List
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DEFAULT_MODEL_PATH = os.path.join(ROOT_DIR, "ai-model", "models", "yolov8n_fire.pt")
+DEFAULT_MODEL_PATH = os.path.join(ROOT_DIR, "ai-model", "models", "yolo11n_fire.pt")
 DEFAULT_UPLOAD_DIR = os.path.join(ROOT_DIR, "uploads")
 
 class Settings(BaseSettings):

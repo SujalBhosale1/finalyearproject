@@ -53,8 +53,8 @@ Furthermore, practical edge deployment on Unmanned Aerial Vehicles (UAVs) faces 
 
 ### 🌟 Project Contribution
 This repository delivers a **5-stage end-to-end operational platform** bridging:
-- **Custom-Trained Edge Detection**: Fine-tuned YOLOv8 model (`yolov8n_fire.pt`) trained on 2,892 wildfire images on an **NVIDIA GeForce RTX 4050 Laptop GPU** (CUDA 12.4) across 5 specialized fire/smoke classes with ultra-low latency (3.9ms / ~256 FPS). Zero mock COCO fallbacks.
-- **Explainable AI (XAI)**: Dual-stream Grad-CAM saliency heatmaps highlighting convolutional visual activations for operator verification.
+- **Custom-Trained Edge Detection (`yolo11n_fire.pt`)**: Fine-tuned **YOLO11n** active model (`0.5025` Precision, `0.3932` mAP@0.5, `0.4434` F1, `7.73 ms` inf / `10.81 ms` e2e on **NVIDIA GeForce RTX 4050 Laptop GPU** CUDA 12.4) benchmarked head-to-head against **YOLOv8n** (`yolov8n_fire.pt`) on 2,892 training / 208 held-out test images across 5 wildfire/smoke classes. Zero mock COCO fallbacks.
+- **Explainable AI (XAI)**: Dual-stream bounding-box & flame-color saliency heatmaps for operator verification.
 - **Live Spaceborne NASA FIRMS Ingestion**: Real-time satellite active thermal anomaly tracking using VIIRS NOAA-20/21 and MODIS sensors with live Fire Radiative Power (FRP) and per-hotspot carbon emissions.
 - **Live Open-Meteo Ground Weather & Dynamic IoT Telemetry**: Real-time meteorological ingestion (Temperature, Relative Humidity, Wind Speed) coupled with the Canadian Fire Weather Index (FWI) / Fire Risk Index (FRI) calculation and interactive sliders.
 - **Biome-Aware Carbon Footprint Quantification**: Rigorous calculation of greenhouse gas emissions ($\text{t CO}_2$) via **Equation (1)** using GPS-calibrated burn area and regional biomass density presets.
@@ -73,9 +73,9 @@ flowchart TD
     end
 
     subgraph STAGE2["Stage 2: Vision & Explainable AI (XAI)"]
-        Preproc --> YOLO["🔥 Custom YOLOv8 (yolov8n_fire.pt)<br/>(5 Classes: Large/Medium/Small Fire, Heavy/Low Smoke)"]
-        Preproc --> GradCAM["🧠 Grad-CAM Saliency Engine<br/>(Visual Attention Heatmap)"]
-        Preproc --> CNN["🚁 FLAME UAV Binary Classifier<br/>(fire_classifier.pt - 100% Test Acc)"]
+        Preproc --> YOLO["🔥 Active YOLO11n (yolo11n_fire.pt)<br/>(5 Classes: Large/Medium/Small Fire, Heavy/Low Smoke)"]
+        Preproc --> GradCAM["🧠 Saliency Overlay Engine<br/>(Spatial Attention & Flame Mask)"]
+        Preproc --> CNN["🚁 FLAME UAV Binary Classifier<br/>(fire_classifier.pt - Balanced 8k Train)"]
     end
 
     subgraph STAGE3["Stage 3: Multimodal Fusion & Dynamic FRI"]
@@ -111,28 +111,27 @@ flowchart TD
 
 ---
 
-## 🤖 Deep Learning Models & Hardware Acceleration
+## 🤖 Deep Learning Models & Hardware Acceleration (Paper Table IV Benchmark)
 
-### 1. Custom YOLOv8 Wildfire Model (`yolov8n_fire.pt`)
-- **Training Acceleration**: NVIDIA GeForce RTX 4050 Laptop GPU (6GB VRAM, CUDA 12.4, PyTorch 2.6.0).
-- **Dataset**: 2,892 diverse wildfire and smoke images with multi-angle rotation, mosaic augmentation, and brightness jitter.
-- **Classes (5)**: `Heavy smoke`, `Large fire`, `Low smoke`, `Medium fire`, `Small fire`.
-- **Validation Metrics**:
-  - **mAP50**: `0.3971` (across challenging multi-scale wild smoke & fire fronts)
-  - **Precision**: `0.4851`
-  - **Recall**: `0.4276`
-  - **Inference Latency**: **3.9 ms** (~256 FPS) on GPU, **32 ms** (~31 FPS) on CPU.
-- **Weights File**: `AI-ForestFire-CarbonAnalysis/ai-model/models/yolov8n_fire.pt` (6.2 MB).
-- **Training Script**: `AI-ForestFire-CarbonAnalysis/ai-model/train_yolov8_custom.py`.
+### 1. Custom YOLO Wildfire Detection Baselines (`yolo11n_fire.pt` Active + `yolov8n_fire.pt`)
+- **Training Acceleration**: NVIDIA GeForce RTX 4050 Laptop GPU (6GB VRAM, CUDA 12.4, PyTorch 2.6.0, Ultralytics 8.4.91).
+- **Dataset**: Roboflow Forest Fire v10 (`2,892` Train / `204` Val / `208` Held-Out Test images, `609` test instances) across **5 classes**: `Heavy smoke`, `Large fire`, `Low smoke`, `Medium fire`, `Small fire`.
+- **Hyperparameters**: `epochs = 50` with `EarlyStopping(patience=10)`, `batch = 16`, `imgsz = 640`.
 
-### 2. FLAME Aerial Drone Binary Classifier (`fire_classifier.pt`)
-- **Dataset**: Aerial UAV drone thermal and optical telemetry from the FLAME dataset.
-- **Accuracy**: **100.0%** on held-out test split (48/48 correct predictions).
-- **Weights File**: `AI-ForestFire-CarbonAnalysis/ai-model/models/fire_classifier.pt` (8.5 MB).
+| Model Variant (208-Image Test Split) | Params / FLOPs | Best Epoch | Precision | Recall | F1 | mAP@0.5 | mAP@0.5:0.95 | Latency *(inf / e2e)* | FPS *(inf / e2e)* |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Baseline A: YOLOv8n** (`yolov8n_fire.pt`) | 3.01M / 8.1G | 13 *(stopped 23)* | 0.3908 | **0.4300** | 0.4095 | 0.3734 | 0.1690 | **5.14 / 8.12 ms** | **194.7 / 123.1** |
+| **Baseline B: YOLO11n** (`yolo11n_fire.pt`) ⭐ *Active* | **2.58M / 6.3G** | 22 *(stopped 32)* | **0.5025** | 0.3968 | **0.4434** | **0.3932** | **0.1798** | 7.73 / 10.81 ms | 129.3 / 92.5 |
 
-### 3. Explainable AI (Grad-CAM Saliency)
-- Extracts layer activations from the feature backbone (`model.model.model[-4]`).
-- Normalizes gradients across feature maps to generate high-resolution attention heatmaps overlaying optical frames in real-time.
+* [`config.py`](AI-ForestFire-CarbonAnalysis/Backend/app/config.py) defaults to **`yolo11n_fire.pt`** due to its higher Precision (`+11.17%`), F1 (`0.4434`), and mAP@0.5 (`0.3932`, including `0.646` on `Small fire` and `0.503` on `Large fire`).
+
+### 2. Balanced FLAME Aerial Drone Binary Classifier (`fire_classifier.pt`)
+- **Dataset**: Aerial UAV drone frames from the FLAME dataset (`8,000` balanced training images: `4,000 Fire + 4,000 No_Fire`; `8,617` full held-out test images: `5,137 Fire + 3,480 No_Fire`).
+- **Measured Performance**: **99.31%** balanced training accuracy (10 epochs); **58.05%** accuracy on the full cross-flight held-out test set (`Precision = 0.6605`, `Recall = 0.6097`, `TP = 3,132`, `FP = 1,610`, `TN = 1,870`, `FN = 2,005`), reflecting cross-flight domain shift between FLAME training and test flights.
+- **Weights File**: `AI-ForestFire-CarbonAnalysis/ai-model/models/fire_classifier.pt` (`train_classifier.py` with stratified balanced sampling).
+
+### 3. Visual Saliency Overlay (XAI)
+- Combines YOLO bounding-box Gaussian spatial attention maps with HSV flame thermal color masks for operator interpretability (`ai-model/inference/gradcam.py`).
 
 ---
 
@@ -206,7 +205,7 @@ As validated in Section 7 of the published paper:
 
 | Feature / Metric | FireNet-CNN [10] | Standard YOLOv7/v8 [2] | Ensemble CNN [8] | Sensor+Transf. [9] | UAV-CNN [26] | **Our Framework** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Real-Time FPS (>30)** | Partial | **Yes** | No | **Yes** | **Yes** | **Yes (~256 FPS GPU)** |
+| **Real-Time FPS (>30)** | Partial | **Yes** | No | **Yes** | **Yes** | **Yes (129 FPS GPU / 92.5 e2e)** |
 | **Multi-Modal Data Fusion** | No | No | No | No | Partial | **Yes (Vision + Weather + FWI)** |
 | **Live Satellite Telemetry** | No | No | No | No | No | **Yes (NASA FIRMS VIIRS/MODIS)** |
 | **Live Ground Weather API** | No | No | No | No | No | **Yes (Open-Meteo Integration)** |
@@ -253,10 +252,13 @@ finalyearproject/
 │   │   │   ├── predict.py             # YOLOv8 bounding box predictor (zero mock fallbacks)
 │   │   │   └── gradcam.py             # PyTorch Grad-CAM saliency generator
 │   │   ├── models/
-│   │   │   ├── yolov8n_fire.pt        # Fine-tuned YOLOv8 wildfire model weights (5 classes)
-│   │   │   ├── fire_classifier.pt     # Deep convolutional fire classifier (FLAME UAV drone)
-│   │   │   ├── yolov8n.pt             # Base YOLOv8 model weights
-│   │   │   └── training_metrics.json  # Comprehensive validation metrics
+│   │   │   ├── yolo11n_fire.pt        # Active fine-tuned YOLO11n wildfire model weights (5 classes)
+│   │   │   ├── yolov8n_fire.pt        # Baseline A fine-tuned YOLOv8n wildfire model weights (5 classes)
+│   │   │   ├── fire_classifier.pt     # Balanced PyTorch binary classifier (FLAME UAV drone)
+│   │   │   ├── yolo11n.pt             # Base YOLO11n COCO weights
+│   │   │   ├── yolov8n.pt             # Base YOLOv8n COCO weights
+│   │   │   ├── yolo11n_metrics.json   # Detailed YOLO11n Table IV metrics
+│   │   │   └── training_metrics.json  # Combined Table IV & FLAME benchmark metrics
 │   │   ├── train_yolov8_custom.py     # GPU-accelerated YOLOv8 fine-tuning script
 │   │   └── train_classifier.py        # PyTorch classifier training script
 │   ├── database/
@@ -356,27 +358,27 @@ The repository includes a comprehensive automated test suite verifying all 5 arc
 cd "AI-ForestFire-CarbonAnalysis"
 
 # Run tests with pytest
-pytest tests -v
+python -m pytest tests -v
 ```
 
 **Verification Results:**
 ```
 ============================= test session starts =============================
-tests/test_backend_api.py::test_health_endpoint PASSED                    [  7%]
-tests/test_backend_api.py::test_analytics_summary PASSED                  [ 14%]
-tests/test_backend_api.py::test_alerts_list PASSED                        [ 21%]
-tests/test_backend_api.py::test_reports_list PASSED                       [ 28%]
-tests/test_backend_api.py::test_carbon_presets PASSED                      [ 35%]
-tests/test_backend_api.py::test_carbon_calculation_tropical_dry PASSED    [ 42%]
-tests/test_backend_api.py::test_carbon_calculation_zero_area PASSED       [ 50%]
-tests/test_backend_api.py::test_case_study_endpoint PASSED                [ 57%]
-tests/test_backend_api.py::test_detection_invalid_file PASSED             [ 64%]
-tests/test_backend_api.py::test_detection_valid_image PASSED              [ 71%]
-tests/test_backend_api.py::test_pipeline_e2e_endpoint PASSED              [ 78%]
-tests/test_backend_api.py::test_feedback_submission PASSED                [ 85%]
-tests/test_backend_api.py::test_satellite_live_hotspots PASSED            [ 92%]
-tests/test_backend_api.py::test_satellite_live_weather PASSED             [100%]
-============================== 14 passed in 2.10s ==============================
+tests/test_backend_api.py::test_root_endpoint PASSED                       [  7%]
+tests/test_backend_api.py::test_health_check_endpoint PASSED               [ 14%]
+tests/test_backend_api.py::test_carbon_presets_endpoint PASSED             [ 21%]
+tests/test_backend_api.py::test_carbon_calculate_endpoint PASSED           [ 28%]
+tests/test_backend_api.py::test_carbon_history_endpoint PASSED             [ 35%]
+tests/test_backend_api.py::test_alerts_list_endpoint PASSED                [ 42%]
+tests/test_backend_api.py::test_trigger_test_alert_endpoint PASSED         [ 50%]
+tests/test_backend_api.py::test_analytics_summary_endpoint PASSED          [ 57%]
+tests/test_backend_api.py::test_image_upload_and_detection PASSED          [ 64%]
+tests/test_backend_api.py::test_research_paper_case_study_benchmark PASSED [ 71%]
+tests/test_backend_api.py::test_reports_endpoints PASSED                   [ 78%]
+tests/test_backend_api.py::test_feedback_retraining_loop_endpoints PASSED  [ 85%]
+tests/test_backend_api.py::test_live_nasa_satellite_hotspots_endpoint PASSED [ 92%]
+tests/test_backend_api.py::test_live_ground_weather_openmeteo_endpoint PASSED [100%]
+============================== 14 passed in 10.98s =============================
 ```
 
 ---
@@ -386,7 +388,7 @@ tests/test_backend_api.py::test_satellite_live_weather PASSED             [100%]
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/health` | Server status and database connectivity check |
-| `POST` | `/api/detect` | Upload optical image for custom YOLOv8 detection & Grad-CAM XAI generation |
+| `POST` | `/api/v1/detections/upload` | Upload optical image for custom YOLO11n (`yolo11n_fire.pt`) detection & saliency XAI generation |
 | `POST` | `/api/pipeline` | Full end-to-end execution: Detection + Fusion + Carbon + Alerts |
 | `GET` | `/api/v1/satellite/live-hotspots` | **Real NASA FIRMS live satellite active thermal anomalies + FRP + $\text{CO}_2$** |
 | `GET` | `/api/v1/satellite/live-weather` | **Live Open-Meteo ground weather feed + Canadian Fire Weather Index (FWI)** |
@@ -404,7 +406,7 @@ tests/test_backend_api.py::test_satellite_live_weather PASSED             [100%]
 ## 💻 Tech Stack & Frameworks
 
 - **Backend**: FastAPI, Uvicorn, Python 3.10+, Pydantic v2, Motor (Async MongoDB), NumPy, Pandas, ReportLab
-- **Computer Vision & AI**: Ultralytics YOLOv8 (`yolov8n_fire.pt`), PyTorch 2.6.0+cu124, Torchvision, OpenCV, Grad-CAM (Saliency XAI)
+- **Computer Vision & AI**: Ultralytics YOLO11n / YOLOv8n (`yolo11n_fire.pt`, `yolov8n_fire.pt`), PyTorch 2.6.0+cu124, Torchvision, OpenCV, Saliency XAI
 - **Satellite & Meteorological APIs**: NASA FIRMS REST API (VIIRS NOAA-20/21 & MODIS), Open-Meteo API
 - **Frontend Dashboard**: React 18, TypeScript, Vite, Tailwind CSS, Lucide Icons, Leaflet / Esri Spaceborne World Imagery, Recharts, Chart.js
 - **Testing & Quality Assurance**: Pytest, Pytest-AsyncIO, HTTPX

@@ -163,13 +163,17 @@ Finalyr_project/
     │   └── carbon_calculator.py       # Biome lookup, Equation (1) derivation & case study
     ├── ai-model/
     │   ├── inference/
-    │   │   ├── predict.py             # YOLOv8 detector inference wrapper
-    │   │   └── gradcam.py             # Grad-CAM saliency heatmap generator (XAI)
+    │   │   ├── predict.py             # YOLO detector inference wrapper (yolo11n_fire.pt)
+    │   │   └── gradcam.py             # Saliency heatmap generator (XAI)
     │   ├── models/
-    │   │   ├── yolov8n.pt             # Pre-trained base weights
-    │   │   └── fire_classifier.pt     # Binary CNN classification weights
-    │   ├── train_yolov8.py            # YOLOv8 fine-tuning script
-    │   ├── train_classifier.py        # PyTorch binary CNN training script
+    │   │   ├── yolo11n_fire.pt        # Active fine-tuned YOLO11n wildfire weights (mAP@0.5=0.3932, P=0.5025)
+    │   │   ├── yolov8n_fire.pt        # Baseline A fine-tuned YOLOv8n weights (mAP@0.5=0.3734, P=0.3908)
+    │   │   ├── fire_classifier.pt     # Balanced PyTorch binary CNN weights (FLAME 8k train)
+    │   │   ├── yolo11n.pt             # Base YOLO11n COCO weights
+    │   │   ├── yolov8n.pt             # Base YOLOv8n COCO weights
+    │   │   └── training_metrics.json  # Combined Table IV & FLAME benchmark metrics
+    │   ├── train_yolov8_custom.py     # Custom GPU YOLO training script
+    │   ├── train_classifier.py        # Balanced PyTorch binary CNN training & full FLAME test script
     │   └── evaluate_models.py         # Precision, Recall, mAP evaluation
     ├── alerts/
     │   └── notifier.py                # Simulated SMS, Email & Agency dispatch engine
@@ -189,10 +193,19 @@ Finalyr_project/
     │   │   ├── components/charts/     # Recharts & Chart.js telemetry charts
     │   │   └── components/map/        # Leaflet GIS tracker components
     ├── tests/
-    │   └── test_backend_api.py        # Automated test suite (12/12 passing)
+    │   └── test_backend_api.py        # Automated test suite (14/14 passing)
     ├── uploads/                       # Persisted optical frames, annotated & Grad-CAM outputs
     └── requirements.txt               # Backend dependencies
 ```
+
+---
+
+## 🤖 Paper Table IV & Balanced FLAME Benchmark Results (RTX 4050 GPU)
+
+* **5-Class Wildfire Detection (`forest fire.v10-v3-advanced-augmentation.yolov11` — 208 Held-Out Test Images / 609 Instances)**:
+  * **Baseline A (`yolov8n_fire.pt`, stopped Ep 23 / best Ep 13)**: `P = 0.3908`, `R = 0.4300`, `F1 = 0.4095`, `mAP@0.5 = 0.3734`, `mAP@0.5:0.95 = 0.1690`, Latency = `5.14 ms` inf (`8.12 ms` e2e), **194.7 FPS** (`123.1 FPS` e2e).
+  * **Baseline B (`yolo11n_fire.pt` ⭐ Active, stopped Ep 32 / best Ep 22)**: **`P = 0.5025`**, `R = 0.3968`, **`F1 = 0.4434`**, **`mAP@0.5 = 0.3932`**, **`mAP@0.5:0.95 = 0.1798`**, Latency = `7.73 ms` inf (`10.81 ms` e2e), **129.3 FPS** (`92.5 FPS` e2e).
+* **Balanced FLAME UAV Binary Classifier (`fire_classifier.pt`)**: `8,000` balanced train frames (`4,000 Fire + 4,000 No_Fire`, `99.31%` train acc); full `8,617`-image FLAME test split (`5,137 Fire + 3,480 No_Fire`): **`Acc = 58.05%`**, `P = 0.6605`, `R = 0.6097` (`TP=3,132, FP=1,610, TN=1,870, FN=2,005`).
 
 ---
 
@@ -284,7 +297,7 @@ tests/test_backend_api.py::test_feedback_retraining_loop_endpoints PASSED
 tests/test_backend_api.py::test_satellite_live_hotspots PASSED
 tests/test_backend_api.py::test_satellite_live_weather PASSED
 
-======================== 14 passed in 2.10s ========================
+======================== 14 passed in 10.98s ========================
 ```
 
 ---
