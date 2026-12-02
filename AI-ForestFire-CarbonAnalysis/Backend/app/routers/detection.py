@@ -1,5 +1,6 @@
 import os
 import shutil
+import cv2
 from typing import List, Optional
 from datetime import datetime, timezone
 from bson import ObjectId
@@ -59,7 +60,11 @@ async def process_image_upload(
     temperature_c: Optional[float] = Form(34.2),
     humidity_percent: Optional[float] = Form(22.0),
     wind_speed_kmh: Optional[float] = Form(26.5),
-    sensor_anomaly: Optional[bool] = Form(False)
+    sensor_anomaly: Optional[bool] = Form(False),
+    is_calibrated: Optional[bool] = Form(True),
+    fov_width_m: Optional[float] = Form(250.0),
+    fov_height_m: Optional[float] = Form(250.0),
+    calibrated_area_ha: Optional[float] = Form(None)
 ):
     """
     Full 5-Stage Pipeline execution:
@@ -79,6 +84,10 @@ async def process_image_upload(
 
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
+
+    # Read actual frame dimensions for accurate bbox normalization
+    img_cv = cv2.imread(file_path)
+    img_h, img_w = (img_cv.shape[0], img_cv.shape[1]) if img_cv is not None else (640, 640)
 
     # 2. Execute YOLO inference
     raw_detections = detector.run_inference(file_path)
@@ -103,9 +112,9 @@ async def process_image_upload(
         if conf > max_confidence:
             max_confidence = conf
 
-        # Normalized box dimensions
-        norm_w = (box.get("x_max", 0) - box.get("x_min", 0)) / 640.0
-        norm_h = (box.get("y_max", 0) - box.get("y_min", 0)) / 640.0
+        # Normalized box dimensions against actual frame resolution
+        norm_w = min(1.0, max(0.0, (box.get("x_max", 0) - box.get("x_min", 0)) / max(img_w, 1)))
+        norm_h = min(1.0, max(0.0, (box.get("y_max", 0) - box.get("y_min", 0)) / max(img_h, 1)))
         if norm_w > max_box_width:
             max_box_width = norm_w
         if norm_h > max_box_height:
@@ -147,53 +156,86 @@ async def process_image_upload(
         sensor_anomaly=bool(sensor_anomaly)
     )
 
-    # 5. Carbon Footprint Estimation (Equation 1)
+    # 5. Carbon Footprint Estimation (Equation 1) & False-Positive Suppression Enforcement (Sec 6.4)
     carbon_summary = None
     alert_summary = None
     severity = "Low"
+    decision = fusion_result.get("decision", "ALL_CLEAR")
 
-    # Burn area estimation (FOV 250m x 250m standard drone scan if uncalibrated)
-    effective_w = max(max_box_width, 0.18) if (has_fire or has_smoke) else 0.05
-    effective_h = max(max_box_height, 0.18) if (has_fire or has_smoke) else 0.05
-    burned_area_ha = estimate_burned_area_from_bbox(
-        image_width_m=250.0,
-        image_height_m=250.0,
-        bbox_normalized_width=effective_w,
-        bbox_normalized_height=effective_h
-    )
+    if decision == "CONFIRMED_FIRE":
+        if not is_calibrated:
+            # Per IEEE Paper Fig. 3 & Sec VI-B: uncalibrated frames remain detection-only
+            area_status = "detection_only"
+            alert_msg = (
+                f"[DETECTION_ONLY] Fire/smoke confirmed at Lat: {latitude:.4f}, Lon: {longitude:.4f}, "
+                "but spatial calibration/FOV is disabled. Burned area & CO2 pending calibration."
+            )
+            channels = await AlertNotifier.send_system_alert(
+                detection_id=safe_filename,
+                severity="Medium",
+                message=alert_msg,
+            )
+            severity = "Medium"
+            alert_summary = {
+                "severity": "Medium",
+                "channels": channels,
+                "message": alert_msg,
+                "recommended_action": "Supply camera FOV / georeferenced mask for CO2 estimation",
+            }
+        else:
+            area_status = "estimated"
+            if calibrated_area_ha is not None and calibrated_area_ha > 0:
+                burned_area_ha = round(float(calibrated_area_ha), 4)
+            else:
+                effective_w = max(max_box_width, 0.18) if (has_fire or has_smoke) else 0.05
+                effective_h = max(max_box_height, 0.18) if (has_fire or has_smoke) else 0.05
+                burned_area_ha = estimate_burned_area_from_bbox(
+                    image_width_m=float(fov_width_m or 250.0),
+                    image_height_m=float(fov_height_m or 250.0),
+                    bbox_normalized_width=effective_w,
+                    bbox_normalized_height=effective_h,
+                )
 
-    if has_fire or has_smoke:
-        carbon_calc = calculate_co2_emissions(
-            burned_area_ha=burned_area_ha,
-            forest_type=forest_type or "tropical_dry_forest"
-        )
-        carbon_summary = carbon_calc
-        severity = carbon_calc["severity"]
+            carbon_calc = calculate_co2_emissions(
+                burned_area_ha=burned_area_ha,
+                forest_type=forest_type or "tropical_dry_forest",
+            )
+            carbon_summary = carbon_calc
+            severity = carbon_calc["severity"]
 
-        # 6. Severity-Tiered Alerting (Section 6.4 & 6.6)
-        alert_msg = (
-            f"[{severity.upper()}] Hotspot verified at Lat: {latitude:.4f}, Lon: {longitude:.4f}. "
-            f"Burned Area: {carbon_calc['burned_area_ha']} ha | CO2 Release: {carbon_calc['co2_emissions_tonnes']} t. "
-            f"Equivalent to {carbon_calc['equivalencies']['passenger_cars_driven_one_year']} passenger cars/yr. "
-            f"Action: {carbon_calc['recommended_action']}"
-        )
+            # 6. Severity-Tiered Alerting (Section 6.4 & 6.6)
+            alert_msg = (
+                f"[{severity.upper()}] Hotspot verified at Lat: {latitude:.4f}, Lon: {longitude:.4f}. "
+                f"Burned Area: {carbon_calc['burned_area_ha']} ha | CO2 Release: {carbon_calc['co2_emissions_tonnes']} t "
+                f"({carbon_calc['co2_min_tonnes']}-{carbon_calc['co2_max_tonnes']} t). "
+                f"Equivalent to {carbon_calc['equivalencies']['passenger_cars_driven_one_year']} passenger cars/yr. "
+                f"Action: {carbon_calc['recommended_action']}"
+            )
 
-        channels = await AlertNotifier.send_system_alert(
-            detection_id=safe_filename,
-            severity=severity,
-            message=alert_msg
-        )
+            channels = await AlertNotifier.send_system_alert(
+                detection_id=safe_filename,
+                severity=severity,
+                message=alert_msg,
+            )
 
-        alert_summary = {
-            "severity": severity,
-            "channels": channels,
-            "message": alert_msg,
-            "recommended_action": carbon_calc["recommended_action"]
-        }
+            alert_summary = {
+                "severity": severity,
+                "channels": channels,
+                "message": alert_msg,
+                "recommended_action": carbon_calc["recommended_action"],
+            }
+    elif decision == "LIKELY_FALSE_POSITIVE":
+        area_status = "suppressed_false_positive"
+    else:
+        area_status = "monitoring"
 
     # 7. Record Persistence (Resilient to Mongo offline state)
     db = get_database()
     detection_id_str = str(ObjectId())
+    record_status = (
+        "active" if decision == "CONFIRMED_FIRE"
+        else ("suppressed_false_positive" if decision == "LIKELY_FALSE_POSITIVE" else "cleared")
+    )
 
     detection_record = {
         "image_url": f"/uploads/{safe_filename}",
@@ -205,7 +247,9 @@ async def process_image_upload(
         "forest_type": forest_type,
         "weather_info": weather_info,
         "multimodal_fusion": fusion_result,
-        "status": "active" if (has_fire or has_smoke) else "cleared"
+        "area_status": area_status,
+        "model_used": os.path.basename(detector.model_path),
+        "status": record_status,
     }
 
     if db is not None:
@@ -244,6 +288,10 @@ async def process_image_upload(
         "status": "success",
         "detection_id": detection_id_str,
         "filename": safe_filename,
+        "model_used": os.path.basename(detector.model_path),
+        "area_status": area_status,
+        "latitude": latitude,
+        "longitude": longitude,
         "image_url": f"/uploads/{safe_filename}",
         "annotated_image_url": annotated_url,
         "gradcam_image_url": gradcam_url,

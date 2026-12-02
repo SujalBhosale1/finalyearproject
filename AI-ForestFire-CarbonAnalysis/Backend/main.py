@@ -75,10 +75,12 @@ async def health_check():
     return {
         "status": "healthy",
         "database": db_status,
+        "active_model": os.path.basename(settings.MODEL_PATH),
         "yolov8_model": "loaded",
         "routers": [
             "/api/v1/detect",
             "/api/v1/detections",
+            "/api/v1/satellite",
             "/api/v1/carbon",
             "/api/v1/alerts",
             "/api/v1/analytics",

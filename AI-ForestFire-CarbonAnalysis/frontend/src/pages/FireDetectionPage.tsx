@@ -20,9 +20,12 @@ import {
 import { Card, CardHeader, CardTitle, CardDescription } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
+import { useAlerts } from '../contexts/AlertContext';
+import { apiFetch } from '../utils/api';
 import { toast } from 'sonner';
 
 export const FireDetectionPage: React.FC = () => {
+  const { addAlert } = useAlerts();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [annotatedUrl, setAnnotatedUrl] = useState<string | null>(null);
@@ -105,7 +108,7 @@ export const FireDetectionPage: React.FC = () => {
     },
   ];
 
-  // Configurable IoT / Weather Sensor Telemetry state
+  // Configurable IoT / Weather Sensor Telemetry & Spatial Calibration state
   const [weatherTelemetry, setWeatherTelemetry] = useState({
     latitude: 11.6664,
     longitude: 76.6291,
@@ -114,6 +117,8 @@ export const FireDetectionPage: React.FC = () => {
     humidity_percent: 22.0,
     wind_speed_kmh: 26.5,
   });
+  const [isCalibrated, setIsCalibrated] = useState(true);
+  const [feedbackStatus, setFeedbackStatus] = useState<string | null>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -160,7 +165,8 @@ export const FireDetectionPage: React.FC = () => {
   const executeDetection = async (file: File, telemetry = weatherTelemetry) => {
     setIsProcessing(true);
     setHasResult(false);
-    toast.info('Running Stage 1-5 Pipeline: Vision + Grad-CAM + IoT Fusion + Carbon Engine...');
+    setFeedbackStatus(null);
+    toast.info('Running Stage 1-5 Pipeline: YOLO11n + Saliency XAI + IoT Fusion + Carbon Engine...');
 
     const formData = new FormData();
     formData.append('file', file);
@@ -170,20 +176,13 @@ export const FireDetectionPage: React.FC = () => {
     formData.append('temperature_c', telemetry.temperature_c.toString());
     formData.append('humidity_percent', telemetry.humidity_percent.toString());
     formData.append('wind_speed_kmh', telemetry.wind_speed_kmh.toString());
+    formData.append('is_calibrated', isCalibrated ? 'true' : 'false');
 
     try {
-      // First attempt relative proxy URL, fallback to absolute 127.0.0.1:8000
-      let apiRes = await fetch('/api/v1/detections/upload', {
+      const apiRes = await apiFetch('/api/v1/detections/upload', {
         method: 'POST',
         body: formData,
-      }).catch(() => null);
-
-      if (!apiRes || !apiRes.ok) {
-        apiRes = await fetch('http://127.0.0.1:8000/api/v1/detections/upload', {
-          method: 'POST',
-          body: formData,
-        });
-      }
+      });
 
       if (apiRes.ok) {
         const data = await apiRes.json();
@@ -196,9 +195,32 @@ export const FireDetectionPage: React.FC = () => {
         }
         setHasResult(true);
         setIsProcessing(false);
-        toast.success(`Pipeline Complete: ${data.alert?.severity || 'Verified'} Alert Generated!`, {
-          description: `CO₂ Estimate: ${data.carbon_footprint?.co2_emissions_tonnes || 806.5} t | Decision: ${data.multimodal_fusion?.decision}`,
-        });
+
+        const decision = data.multimodal_fusion?.decision;
+        if (decision === 'LIKELY_FALSE_POSITIVE') {
+          toast.warning('False Positive Suppressed by Multimodal Fusion', {
+            description: data.multimodal_fusion?.fusion_reasoning || 'Benign weather conditions — no emergency dispatch.',
+          });
+        } else if (data.area_status === 'detection_only') {
+          toast.info('Detection Confirmed (Uncalibrated — Detection Only)', {
+            description: 'Enable Spatial Calibration (FOV) to compute hectares & CO₂ emissions.',
+          });
+        } else if (data.alert) {
+          addAlert({
+            title: `${data.alert.severity} Wildfire Detection (${data.model_used || 'yolo11n_fire.pt'})`,
+            message: data.alert.message,
+            severity: (['Low', 'Medium', 'High', 'Critical'].includes(data.alert.severity) ? data.alert.severity : 'Critical'),
+            location: `${telemetry.latitude.toFixed(4)}° N, ${telemetry.longitude.toFixed(4)}° E`,
+            status: 'Active',
+          });
+          toast.success(`Pipeline Complete: ${data.alert.severity} Alert Generated!`, {
+            description: `CO₂ Estimate: ${data.carbon_footprint?.co2_emissions_tonnes ?? 0} t | Decision: ${decision}`,
+          });
+        } else {
+          toast.info(`Scan Complete (${decision || 'ALL_CLEAR'})`, {
+            description: data.multimodal_fusion?.verification_status || 'No active hazard detected.',
+          });
+        }
         return;
       }
     } catch {
@@ -206,6 +228,36 @@ export const FireDetectionPage: React.FC = () => {
     }
 
     applyFallbackResult(URL.createObjectURL(file), telemetry);
+  };
+
+  const submitOperatorFeedback = async (isTruePositive: boolean) => {
+    if (!detectionData) return;
+    try {
+      const res = await apiFetch('/api/v1/feedback/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          detection_id: detectionData.detection_id || 'manual_ui_sample',
+          confirmed_by: 'Dashboard Operator',
+          is_true_positive: isTruePositive,
+          observed_class: isTruePositive ? (detectionData.has_fire ? 'fire' : 'smoke') : 'cloud',
+          burn_severity_observed: isTruePositive ? 'high' : 'low',
+          biome_verified: weatherTelemetry.forest_type,
+          notes: isTruePositive
+            ? 'Operator confirmed wildfire detection for retraining queue.'
+            : 'Operator flagged false alarm (glare/cloud) for negative hard-mining.',
+        }),
+      });
+      if (res.ok) {
+        const label = isTruePositive ? 'Confirmed Fire' : 'Marked False Alarm';
+        setFeedbackStatus(label);
+        toast.success(`Feedback Recorded: ${label}`, {
+          description: 'Queued in /api/v1/feedback/queue for next model retraining cycle.',
+        });
+      }
+    } catch {
+      toast.error('Could not submit feedback to backend.');
+    }
   };
 
   const applyFallbackResult = (rawUrl: string, telemetry = weatherTelemetry) => {
@@ -295,12 +347,12 @@ export const FireDetectionPage: React.FC = () => {
             AI Computer Vision Fire Detection & Carbon Pipeline
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            5-Stage Pipeline: Real-time YOLOv8 detection, Grad-CAM XAI explainability, multimodal sensor fusion, and Equation (1) carbon estimation.
+            5-Stage Pipeline: Real-time YOLO11n detection, Saliency XAI overlay, multimodal sensor fusion, and Equation (1) carbon estimation.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <Badge variant="success" dot>YOLOv8 + Grad-CAM XAI Active</Badge>
+          <Badge variant="success" dot>YOLO11n + Saliency XAI Active</Badge>
         </div>
       </div>
 
@@ -363,12 +415,23 @@ export const FireDetectionPage: React.FC = () => {
               Browse Files
             </Button>
 
-            {/* Configurable IoT Sensor Simulation Controls */}
-            <div className="mt-6 pt-6 border-t border-slate-200 dark:border-slate-800 text-left">
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-3 flex items-center gap-1.5">
-                <Radio className="w-3.5 h-3.5 text-emerald-500" />
-                Simulated Ground IoT Station Telemetry (Inputs for Multimodal Fusion & FRI)
-              </span>
+            {/* Configurable IoT Sensor Simulation & Spatial Calibration Controls */}
+            <div className="mt-6 pt-6 border-t border-slate-200 dark:border-slate-800 text-left relative z-20">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <Radio className="w-3.5 h-3.5 text-emerald-500" />
+                  Simulated Ground IoT Station Telemetry (Inputs for Multimodal Fusion &amp; FRI)
+                </span>
+                <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={isCalibrated}
+                    onChange={(e) => setIsCalibrated(e.target.checked)}
+                    className="accent-emerald-500 rounded"
+                  />
+                  <span>Spatial FOV Calibrated (250m×250m)</span>
+                </label>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
                 <div>
                   <div className="flex justify-between text-slate-400 mb-1">
@@ -587,16 +650,49 @@ export const FireDetectionPage: React.FC = () => {
 
             {hasResult && detectionData ? (
               <div className="space-y-5 animate-in fade-in">
-                {/* Severity Badge */}
-                <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-between">
-                  <div className="space-y-0.5">
-                    <span className="text-[10px] uppercase font-bold text-red-500 tracking-wider">Severity Ranking</span>
-                    <div className="text-2xl font-extrabold text-red-600 dark:text-red-400 font-poppins">
-                      {detectionData.carbon_footprint?.severity || 'CRITICAL'}
+                {/* Severity / Suppression Status Banner */}
+                {detectionData.multimodal_fusion?.decision === 'LIKELY_FALSE_POSITIVE' ? (
+                  <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <span className="text-[10px] uppercase font-bold text-amber-500 tracking-wider">Multimodal Verification</span>
+                      <div className="text-lg font-extrabold text-amber-500 font-poppins">
+                        FALSE POSITIVE SUPPRESSED
+                      </div>
                     </div>
+                    <Badge variant="warning" className="text-xs px-3 py-1">Standby</Badge>
                   </div>
-                  <Badge severity="Critical" className="text-xs px-3 py-1">Action Required</Badge>
-                </div>
+                ) : detectionData.area_status === 'detection_only' ? (
+                  <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <span className="text-[10px] uppercase font-bold text-sky-400 tracking-wider">IEEE Protocol Status</span>
+                      <div className="text-lg font-extrabold text-sky-400 font-poppins">
+                        DETECTION ONLY
+                      </div>
+                      <span className="text-[11px] text-slate-400 block">Pending spatial calibration / FOV for hectares &amp; CO₂</span>
+                    </div>
+                    <Badge variant="info" className="text-xs px-3 py-1">Uncalibrated</Badge>
+                  </div>
+                ) : detectionData.carbon_footprint ? (
+                  <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <span className="text-[10px] uppercase font-bold text-red-500 tracking-wider">Severity Ranking</span>
+                      <div className="text-2xl font-extrabold text-red-600 dark:text-red-400 font-poppins">
+                        {detectionData.carbon_footprint.severity}
+                      </div>
+                    </div>
+                    <Badge severity={detectionData.carbon_footprint.severity as any} className="text-xs px-3 py-1">
+                      {detectionData.carbon_footprint.severity === 'Low' ? 'Monitor' : 'Action Required'}
+                    </Badge>
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <span className="text-[10px] uppercase font-bold text-emerald-500 tracking-wider">Status</span>
+                      <div className="text-xl font-extrabold text-emerald-400 font-poppins">ALL CLEAR</div>
+                    </div>
+                    <Badge variant="success" className="text-xs px-3 py-1">Normal</Badge>
+                  </div>
+                )}
 
                 {/* Carbon Footprint Equation (1) Breakdown */}
                 {detectionData.carbon_footprint && (
@@ -620,6 +716,11 @@ export const FireDetectionPage: React.FC = () => {
                         <span className="text-base font-extrabold text-orange-500">
                           {detectionData.carbon_footprint.co2_emissions_tonnes} t
                         </span>
+                        {detectionData.carbon_footprint.co2_min_tonnes !== undefined && (
+                          <span className="text-[10px] text-slate-400 font-mono block">
+                            Range: {detectionData.carbon_footprint.co2_min_tonnes}–{detectionData.carbon_footprint.co2_max_tonnes} t
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -663,6 +764,14 @@ export const FireDetectionPage: React.FC = () => {
                 <div className="space-y-2 text-xs">
                   <div className="flex justify-between py-1 border-b border-slate-200 dark:border-slate-800">
                     <span className="text-slate-500 flex items-center gap-1.5">
+                      <Cpu className="w-4 h-4 text-emerald-500" /> Active Detector
+                    </span>
+                    <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                      {detectionData.model_used || 'yolo11n_fire.pt'} ({((detectionData.max_confidence || 0) * 100).toFixed(1)}%)
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-slate-200 dark:border-slate-800">
+                    <span className="text-slate-500 flex items-center gap-1.5">
                       <MapPin className="w-4 h-4 text-emerald-500" /> Target Coordinates
                     </span>
                     <span className="font-mono font-semibold text-emerald-500">
@@ -681,20 +790,35 @@ export const FireDetectionPage: React.FC = () => {
                     <span className="text-slate-500 flex items-center gap-1.5">
                       <Radio className="w-4 h-4 text-emerald-500" /> Dispatch Action
                     </span>
-                    <span className="font-bold text-red-500">Immediate Agency Emergency Dispatch</span>
+                    <span className={`font-bold ${detectionData.alert ? 'text-red-500' : 'text-emerald-500'}`}>
+                      {detectionData.alert?.recommended_action || 'Passive Monitoring (No Alert Dispatched)'}
+                    </span>
                   </div>
                 </div>
 
-                <div className="pt-2 flex gap-3">
-                  <Button
-                    variant="danger"
-                    size="md"
-                    className="flex-1"
-                    leftIcon={<Flame className="w-4 h-4" />}
-                    onClick={() => toast.success('Agency Alert Broadcast Dispatched via SMS, Email & GIS Map!')}
-                  >
-                    Confirm & Dispatch Emergency Units
-                  </Button>
+                {/* Operator Feedback Loop (Section 6.6 Continuous Learning) */}
+                <div className="pt-2 space-y-2 border-t border-slate-200 dark:border-slate-800">
+                  <span className="text-[11px] font-semibold text-slate-400 block">
+                    Operator Ground-Truth Verification (Sec 6.6 Retraining Queue){feedbackStatus ? ` — ${feedbackStatus}` : ''}
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                      onClick={() => submitOperatorFeedback(true)}
+                    >
+                      Confirm True Fire
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={<AlertTriangle className="w-3.5 h-3.5" />}
+                      onClick={() => submitOperatorFeedback(false)}
+                    >
+                      Mark False Alarm
+                    </Button>
+                  </div>
                 </div>
               </div>
             ) : (

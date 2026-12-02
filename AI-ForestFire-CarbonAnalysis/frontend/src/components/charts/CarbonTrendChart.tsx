@@ -2,11 +2,11 @@ import React from 'react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { mockMonthlyTrends } from '../../data/mockData';
 
-export const CarbonTrendChart: React.FC = () => {
+export const CarbonTrendChart: React.FC<{ data?: typeof mockMonthlyTrends }> = ({ data }) => {
   return (
     <div className="w-full h-72">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={mockMonthlyTrends} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+        <BarChart data={data ?? mockMonthlyTrends} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.2} />
           <XAxis dataKey="month" stroke="#94a3b8" fontSize={11} tickLine={false} />
           <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} />

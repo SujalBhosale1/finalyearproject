@@ -30,6 +30,7 @@ def test_health_check_endpoint():
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "healthy"
+    assert data["active_model"] == "yolo11n_fire.pt"
     assert "routers" in data
     assert "/api/v1/detect" in data["routers"]
 
@@ -214,3 +215,51 @@ def test_live_ground_weather_openmeteo_endpoint():
     assert "temperature_c" in data["telemetry"]
     assert "fire_risk_index" in data
     assert data["fire_risk_index"] >= 0
+
+
+def test_carbon_uncertainty_propagation_eq7():
+    response = client.get("/api/v1/carbon/case-study")
+    assert response.status_code == 200
+    data = response.json()
+    assert "co2_min_tonnes" in data
+    assert "co2_max_tonnes" in data
+    assert "relative_uncertainty_percent" in data
+    assert data["co2_min_tonnes"] < data["co2_emissions_tonnes"] < data["co2_max_tonnes"]
+
+
+def test_false_positive_suppression_and_uncalibrated_mode(monkeypatch):
+    import Backend.app.routers.detection as det_router
+
+    # Simulate moderate visual detection (0.50 confidence)
+    monkeypatch.setattr(
+        det_router.detector,
+        "run_inference",
+        lambda path: [{"class_name": "smoke", "confidence": 0.50, "box": {"x_min": 50, "y_min": 50, "x_max": 300, "y_max": 300}}],
+    )
+
+    # 1. Benign weather -> must suppress false positive (no carbon, no alert)
+    img_bytes = create_dummy_image_bytes()
+    resp_fp = client.post(
+        "/api/v1/detections/upload",
+        files={"file": ("fp_cloud.jpg", img_bytes, "image/jpeg")},
+        data={"temperature_c": 14.0, "humidity_percent": 88.0, "wind_speed_kmh": 2.0, "is_calibrated": "true"},
+    )
+    assert resp_fp.status_code == 200
+    fp_data = resp_fp.json()
+    assert fp_data["multimodal_fusion"]["decision"] == "LIKELY_FALSE_POSITIVE"
+    assert fp_data["area_status"] == "suppressed_false_positive"
+    assert fp_data["carbon_footprint"] is None
+    assert fp_data["alert"] is None
+
+    # 2. Extreme weather + uncalibrated mode -> confirmed detection_only (no carbon estimate)
+    resp_uncal = client.post(
+        "/api/v1/detections/upload",
+        files={"file": ("uncal_fire.jpg", create_dummy_image_bytes(), "image/jpeg")},
+        data={"temperature_c": 42.0, "humidity_percent": 12.0, "wind_speed_kmh": 35.0, "is_calibrated": "false"},
+    )
+    assert resp_uncal.status_code == 200
+    uncal_data = resp_uncal.json()
+    assert uncal_data["multimodal_fusion"]["decision"] == "CONFIRMED_FIRE"
+    assert uncal_data["area_status"] == "detection_only"
+    assert uncal_data["carbon_footprint"] is None
+    assert uncal_data["alert"] is not None

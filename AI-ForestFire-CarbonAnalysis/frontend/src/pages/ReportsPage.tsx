@@ -1,37 +1,145 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   FileSpreadsheet,
   Download,
   Search,
   FileText,
   Eye,
-  CheckCircle2,
-  Calendar,
   X,
 } from 'lucide-react';
-import { Card, CardHeader, CardTitle, CardDescription } from '../components/ui/Card';
+import { Card, CardHeader, CardTitle } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { mockReports } from '../data/mockData';
+import { apiFetch } from '../utils/api';
 import { toast } from 'sonner';
+
+interface NormalizedReport {
+  id: string;
+  reportName: string;
+  region: string;
+  dateGenerated: string;
+  detectionsCount: number;
+  co2ImpactTons: number;
+  burnedAreaHa?: number;
+  severity?: string;
+  status: string;
+  fileSize: string;
+  raw?: any;
+}
+
+const initialNormalized: NormalizedReport[] = mockReports.map((r) => ({
+  id: r.id,
+  reportName: r.reportName,
+  region: r.region,
+  dateGenerated: r.dateGenerated,
+  detectionsCount: r.detectionsCount,
+  co2ImpactTons: r.co2ImpactTons,
+  status: r.status,
+  fileSize: r.fileSize,
+}));
+
+function triggerBlobDownload(filename: string, content: string, mimeType: string) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
 
 export const ReportsPage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedReport, setSelectedReport] = useState<(typeof mockReports)[0] | null>(null);
+  const [reports, setReports] = useState<NormalizedReport[]>(initialNormalized);
+  const [selectedReport, setSelectedReport] = useState<NormalizedReport | null>(null);
+  const [isGenerating, setIsGenerating] = useState(false);
 
-  const filteredReports = mockReports.filter(
+  const loadReports = async () => {
+    try {
+      const res = await apiFetch('/api/v1/reports?limit=25');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        const mapped: NormalizedReport[] = data.map((item: any, idx: number) => ({
+          id: item.report_number || item.id || `AGY-${idx + 1}`,
+          reportName: item.incident_name || item.report_number || 'Wildfire Audit Report',
+          region: item.region_name || 'Monitored Forest Reserve',
+          dateGenerated: item.generated_at ? new Date(item.generated_at).toLocaleDateString() : '2026',
+          detectionsCount: item.detections_count ?? 1,
+          co2ImpactTons: Number(item.co2_emissions_tonnes ?? 0),
+          burnedAreaHa: item.burned_area_hectares,
+          severity: item.severity || 'Critical',
+          status: item.status || 'Certified',
+          fileSize: `${Math.max(4, Math.round(JSON.stringify(item).length / 128))} KB`,
+          raw: item,
+        }));
+        setReports(mapped);
+      }
+    } catch {
+      // Fall back to preloaded normalized reports
+    }
+  };
+
+  useEffect(() => {
+    loadReports();
+  }, []);
+
+  const filteredReports = reports.filter(
     r =>
       r.reportName.toLowerCase().includes(searchTerm.toLowerCase()) ||
       r.region.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const handleExportCSV = (reportName: string) => {
-    toast.success(`Exporting ${reportName} to CSV`, {
-      description: 'Download started automatically.',
-    });
+  const handleGenerateReport = async () => {
+    setIsGenerating(true);
+    try {
+      const res = await apiFetch('/api/v1/reports/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          incident_name: `Wildfire Carbon Audit (${new Date().toISOString().slice(0, 10)})`,
+          region_name: 'Bandipur Dry Deciduous Reserve',
+          latitude: 11.6664,
+          longitude: 76.6291,
+          forest_type: 'tropical_dry_forest',
+          burned_area_hectares: 5.2,
+          co2_tonnes: 806.52,
+          severity: 'Critical',
+          dispatch_recommended: 'Immediate Agency Emergency Dispatch',
+        }),
+      });
+      if (res.ok) {
+        toast.success('New Certified Agency Audit Report Generated!');
+        await loadReports();
+      } else {
+        toast.error('Failed to generate report from backend');
+      }
+    } catch {
+      toast.error('Backend unreachable while generating report');
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
-  const handleExportPDF = (report: (typeof mockReports)[0]) => {
+  const handleExportCSV = (report: NormalizedReport) => {
+    const csvHeader = 'ReportID,ReportName,Region,DateGenerated,BurnedAreaHa,CO2Tonnes,Severity,Status\n';
+    const safeName = report.reportName.replace(/"/g, '""');
+    const safeRegion = report.region.replace(/"/g, '""');
+    const csvRow = `"${report.id}","${safeName}","${safeRegion}","${report.dateGenerated}",${report.burnedAreaHa ?? 'N/A'},${report.co2ImpactTons},"${report.severity ?? 'Certified'}","${report.status}"\n`;
+    triggerBlobDownload(`${report.id.replace(/[^a-zA-Z0-9_-]/g, '_')}.csv`, csvHeader + csvRow, 'text/csv;charset=utf-8;');
+    toast.success(`Exported ${report.id}.csv`);
+  };
+
+  const handleDownloadJSONAudit = (report: NormalizedReport) => {
+    const payload = JSON.stringify(report.raw ?? report, null, 2);
+    triggerBlobDownload(`${report.id.replace(/[^a-zA-Z0-9_-]/g, '_')}_audit.json`, payload, 'application/json');
+    toast.success(`Downloaded ${report.id}_audit.json`);
+  };
+
+  const handleExportPDF = (report: NormalizedReport) => {
     setSelectedReport(report);
   };
 
@@ -52,9 +160,10 @@ export const ReportsPage: React.FC = () => {
         <Button
           variant="primary"
           leftIcon={<FileText className="w-4 h-4" />}
-          onClick={() => toast.info('Generating new Q3 2026 Audit Report...')}
+          onClick={handleGenerateReport}
+          disabled={isGenerating}
         >
-          Generate New Report
+          {isGenerating ? 'Generating...' : 'Generate New Report'}
         </Button>
       </div>
 
@@ -126,7 +235,7 @@ export const ReportsPage: React.FC = () => {
                         variant="outline"
                         className="!px-2.5 !py-1 text-[11px]"
                         leftIcon={<Download className="w-3 h-3" />}
-                        onClick={() => handleExportCSV(report.reportName)}
+                        onClick={() => handleExportCSV(report)}
                       >
                         CSV
                       </Button>
@@ -190,11 +299,11 @@ export const ReportsPage: React.FC = () => {
                 size="sm"
                 leftIcon={<Download className="w-4 h-4" />}
                 onClick={() => {
-                  toast.success(`Downloaded ${selectedReport.reportName}.pdf`);
+                  handleDownloadJSONAudit(selectedReport);
                   setSelectedReport(null);
                 }}
               >
-                Download Official PDF
+                Download Audit JSON
               </Button>
             </div>
           </div>

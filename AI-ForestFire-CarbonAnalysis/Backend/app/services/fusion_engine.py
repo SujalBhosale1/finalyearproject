@@ -78,7 +78,7 @@ def execute_multimodal_fusion(
 
     has_visual = has_fire or has_smoke
 
-    # Fusion Matrix
+    # Fusion Matrix (aligned with settings.CONFIDENCE_THRESHOLD = 0.25)
     if has_visual and max_confidence >= 0.75:
         # High confidence visual detection
         decision = "CONFIRMED_FIRE"
@@ -87,7 +87,7 @@ def execute_multimodal_fusion(
         verification_status = "Corroborated: Strong Computer Vision Detection"
         reason = f"High visual confidence ({max_confidence*100:.1f}%) confirmed on optical stream."
 
-    elif has_visual and max_confidence >= 0.35:
+    elif has_visual and max_confidence >= 0.25:
         if fri >= 45.0 or sensor_anomaly:
             # Moderate visual detection reinforced by severe weather or IoT anomaly
             decision = "CONFIRMED_FIRE"
@@ -125,6 +125,7 @@ def execute_multimodal_fusion(
         "dispatch_priority": dispatch_priority,
         "verification_status": verification_status,
         "fusion_reasoning": reason,
+        "fire_risk_index": fri,
         "environmental_telemetry": {
             "temperature_c": temp_c,
             "humidity_percent": humidity,

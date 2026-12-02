@@ -16,6 +16,7 @@ Where:
 """
 
 from typing import Dict, Any, Optional
+import math
 
 
 class ForestBiomassDefaults:
@@ -103,6 +104,13 @@ def calculate_co2_emissions(
     carbon_released = biomass_combusted * Cf
     co2_released = carbon_released * (44.0 / 12.0)
 
+    # IEEE Paper Eq. (7): First-order relative uncertainty propagation
+    # delta_E^2 ≈ delta_A^2 + delta_B^2 + delta_CF^2 + delta_Cf^2
+    delta_a, delta_b, delta_cf, delta_c = 0.15, 0.20, 0.15, 0.04
+    rel_uncertainty = math.sqrt(delta_a**2 + delta_b**2 + delta_cf**2 + delta_c**2)
+    co2_min = max(0.0, co2_released * (1.0 - rel_uncertainty))
+    co2_max = co2_released * (1.0 + rel_uncertainty)
+
     # Impact Equivalencies (EPA & IPCC benchmarks)
     # Average passenger vehicle produces ~4.63 metric tonnes of CO2 per year
     passenger_cars_annual = co2_released / 4.63 if co2_released > 0 else 0.0
@@ -141,8 +149,11 @@ def calculate_co2_emissions(
         "step3_carbon_released_tonnes_c": round(carbon_released, 2),
         "step4_co2_released_tonnes": round(co2_released, 2),
         
-        # Backward-compatible fields
+        # Backward-compatible fields & IEEE Eq. (7) uncertainty range
         "co2_emissions_tonnes": round(co2_released, 2),
+        "co2_min_tonnes": round(co2_min, 2),
+        "co2_max_tonnes": round(co2_max, 2),
+        "relative_uncertainty_percent": round(rel_uncertainty * 100.0, 1),
         "emission_factor_g_kg": defaults.get("emission_factor", 1560.0),
         
         # Real-world Environmental Impact Equivalencies

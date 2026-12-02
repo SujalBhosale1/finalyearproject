@@ -38,6 +38,11 @@ export const CarbonPage: React.FC = () => {
     const carbonReleased = biomassCombusted * carbonFraction;
     const co2ReleasedTons = carbonReleased * (44.0 / 12.0);
 
+    // IEEE Paper Eq. (7): First-order relative uncertainty propagation
+    const relUncertainty = Math.sqrt(0.15 ** 2 + 0.20 ** 2 + 0.15 ** 2 + 0.04 ** 2);
+    const co2MinTons = Math.max(0, co2ReleasedTons * (1 - relUncertainty));
+    const co2MaxTons = co2ReleasedTons * (1 + relUncertainty);
+
     // Equivalents (EPA / IPCC)
     const equivalentTreesLost = Math.round(areaBurned * 450); // ~450 trees per hectare
     const equivalentCarsYearly = Math.round(co2ReleasedTons / 4.63); // ~4.63 metric tons CO2 per car/yr
@@ -50,6 +55,9 @@ export const CarbonPage: React.FC = () => {
       biomassCombusted: Math.round(biomassCombusted * 10) / 10,
       carbonReleased: Math.round(carbonReleased * 100) / 100,
       co2ReleasedTons: Math.round(co2ReleasedTons * 10) / 10,
+      co2MinTons: Math.round(co2MinTons * 10) / 10,
+      co2MaxTons: Math.round(co2MaxTons * 10) / 10,
+      uncertaintyPct: Math.round(relUncertainty * 1000) / 10,
       equivalentTreesLost,
       equivalentCarsYearly,
       equivalentHomesYearly,
@@ -254,6 +262,10 @@ export const CarbonPage: React.FC = () => {
               </div>
               <p className="text-[11px] text-slate-400 font-mono">
                 Derived via: {areaBurned} ha × {biomassDensity} t/ha × {combustionFactor} × {carbonFraction} × (44/12)
+              </p>
+              <p className="text-xs text-amber-300/90 font-mono">
+                Eq. (7) Uncertainty Range (±{calculationResults.uncertaintyPct}%):{' '}
+                <strong>{formatNumber(calculationResults.co2MinTons)} – {formatNumber(calculationResults.co2MaxTons)} t CO₂</strong>
               </p>
             </div>
           </div>
