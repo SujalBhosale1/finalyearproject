@@ -263,3 +263,43 @@ def test_false_positive_suppression_and_uncalibrated_mode(monkeypatch):
     assert uncal_data["area_status"] == "detection_only"
     assert uncal_data["carbon_footprint"] is None
     assert uncal_data["alert"] is not None
+
+
+def test_forest_only_geofence_and_habitation_exclusion():
+    # 1. Verify GeoJSON forest zones endpoint
+    zones_resp = client.get("/api/v1/satellite/forest-zones")
+    assert zones_resp.status_code == 200
+    zones = zones_resp.json()
+    assert zones["type"] == "FeatureCollection"
+    assert len(zones["features"]) >= 10
+
+    # 2. Bandipur forest reserve core -> CONFIRMED_FOREST_ZONE
+    res_forest = client.get("/api/v1/satellite/verify-location?latitude=11.6664&longitude=76.6291")
+    assert res_forest.status_code == 200
+    f_data = res_forest.json()
+    assert f_data["is_forest_only"] is True
+    assert f_data["zone_status"] == "CONFIRMED_FOREST_ZONE"
+    assert f_data["forest_reserve_id"] == "bandipur_nilgiri"
+
+    # 3. Urban center (Pune) -> EXCLUDED_HUMAN_HABITATION
+    res_urban = client.get("/api/v1/satellite/verify-location?latitude=18.5204&longitude=73.8567")
+    assert res_urban.status_code == 200
+    u_data = res_urban.json()
+    assert u_data["is_forest_only"] is False
+    assert u_data["zone_status"] == "EXCLUDED_HUMAN_HABITATION"
+
+    # 4. Punjab/Haryana agricultural crop plain -> EXCLUDED_AGRICULTURAL_PLAINS
+    res_farm = client.get("/api/v1/satellite/verify-location?latitude=30.4000&longitude=75.5000")
+    assert res_farm.status_code == 200
+    farm_data = res_farm.json()
+    assert farm_data["is_forest_only"] is False
+    assert farm_data["zone_status"] == "EXCLUDED_AGRICULTURAL_PLAINS"
+
+    # 5. Live NASA satellite endpoint with strict forest_only=true + include_excluded=true
+    sat_resp = client.get("/api/v1/satellite/live-hotspots?limit=15&forest_only=true&include_excluded=true")
+    assert sat_resp.status_code == 200
+    sat_data = sat_resp.json()
+    assert sat_data["forest_only_filter"] is True
+    for hs in sat_data["hotspots"]:
+        assert hs["is_forest_only"] is True
+        assert hs["zone_status"] == "CONFIRMED_FOREST_ZONE"

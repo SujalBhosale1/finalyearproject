@@ -1,0 +1,155 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "bandipur_nilgiri",
+        "name": "Bandipur & Nilgiri Biosphere Reserve",
+        "region": "Karnataka / Tamil Nadu",
+        "biome": "tropical_dry_forest",
+        "center": [11.6664, 76.6291],
+        "zoom": 9
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[76.08, 11.28], [77.15, 11.28], [77.15, 12.12], [76.08, 12.12], [76.08, 11.28]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "western_ghats_rainforest",
+        "name": "Western Ghats Sahyadri Evergreen Belt",
+        "region": "Maharashtra / Goa / Karnataka / Kerala",
+        "biome": "tropical_rainforest",
+        "center": [14.1200, 74.8500],
+        "zoom": 7
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[73.25, 19.20], [74.15, 19.20], [74.45, 17.00], [75.15, 14.50], [76.00, 12.20], [77.15, 9.80], [76.95, 8.50], [76.10, 9.80], [74.75, 12.50], [73.60, 15.50], [73.25, 17.80], [73.25, 19.20]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "tadoba_satpura",
+        "name": "Tadoba-Andhari & Satpura Forest Belt",
+        "region": "Maharashtra / Madhya Pradesh",
+        "biome": "tropical_dry_forest",
+        "center": [20.9000, 79.3000],
+        "zoom": 7
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[77.45, 19.75], [80.75, 19.75], [80.75, 22.75], [77.45, 22.75], [77.45, 19.75]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "bastar_gadchiroli",
+        "name": "Bastar & Gadchiroli Dense Sal Belt",
+        "region": "Chhattisgarh / Eastern Maharashtra",
+        "biome": "tropical_dry_forest",
+        "center": [19.8000, 81.3500],
+        "zoom": 7
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[80.05, 18.15], [82.65, 18.15], [82.65, 21.45], [80.05, 21.45], [80.05, 18.15]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "simlipal_odisha",
+        "name": "Simlipal Biosphere & Odisha Dry Forests",
+        "region": "Odisha / Jharkhand",
+        "biome": "tropical_dry_forest",
+        "center": [21.0000, 85.1000],
+        "zoom": 7
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[83.35, 19.55], [86.80, 19.55], [86.80, 22.45], [83.35, 22.45], [83.35, 19.55]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "jim_corbett_uttarakhand",
+        "name": "Jim Corbett & Uttarakhand Himalayan Woodlands",
+        "region": "Uttarakhand",
+        "biome": "temperate_forest",
+        "center": [29.8500, 79.1000],
+        "zoom": 8
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[77.85, 29.05], [80.60, 29.05], [80.60, 31.15], [77.85, 31.15], [77.85, 29.05]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "himachal_jk_conifer",
+        "name": "Western Himalayan Coniferous Forest Belt",
+        "region": "Himachal Pradesh / Jammu & Kashmir",
+        "biome": "temperate_forest",
+        "center": [32.7500, 76.3000],
+        "zoom": 7
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[74.15, 31.15], [78.45, 31.15], [78.45, 34.45], [74.15, 34.45], [74.15, 31.15]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "northeast_dense_forest",
+        "name": "Northeast Tropical Rainforests (Arunachal / Assam)",
+        "region": "Arunachal Pradesh / Assam / Mizoram / Nagaland",
+        "biome": "tropical_rainforest",
+        "center": [26.8000, 94.5000],
+        "zoom": 7
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[91.45, 23.50], [97.45, 23.50], [97.45, 29.25], [91.45, 29.25], [91.45, 23.50]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "nallamala_eastern_ghats",
+        "name": "Nallamala & Seshachalam Eastern Ghats",
+        "region": "Andhra Pradesh / Telangana",
+        "biome": "tropical_dry_forest",
+        "center": [15.1000, 79.1000],
+        "zoom": 8
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[78.25, 13.55], [79.98, 13.55], [79.98, 16.55], [78.25, 16.55], [78.25, 13.55]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "sundarbans_mangroves",
+        "name": "Sundarbans Biosphere Mangroves",
+        "region": "West Bengal",
+        "biome": "tropical_rainforest",
+        "center": [21.9500, 88.6000],
+        "zoom": 9
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[88.05, 21.55], [89.15, 21.55], [89.15, 22.35], [88.05, 22.35], [88.05, 21.55]]]
+      }
+    }
+  ]
+}
